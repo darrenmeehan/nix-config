@@ -37,27 +37,27 @@
 }:
 let
   inherit (stdenv) hostPlatform;
-  version = "1.3.1";
+  version = "1.4.0";
 
   # Kept separate so update.sh can bump it like runtimeStamp.
-  npmDepsHash = "sha256-ZDw5kD817dyRlz4POQgk3ftdG+BQxEi63rmExUkTDxM=";
+  npmDepsHash = "sha256-MPYCVm+tvktQIz5awkufdzJtAIzXLZ3ODUgnEhXKHpU=";
 
   # The AOT engine (patched Bun + WebKit) is released as a signed binary; the
   # application is compiled from source against it. Its stamp is the release's
   # RUNTIME_STAMP.
-  runtimeStamp = "13ef7565ee8ee6b5";
+  runtimeStamp = "710691eb0ea6cd84";
   runtimeAssets = {
     x86_64-linux = fetchurl {
-      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/bolt-v1.3.1/pi-bolt-runtime-linux-x64.tar.gz";
-      hash = "sha256-Rqol5H0xt3O02P+h9pEOFdBqcDc7b25WlVwcXfWrdas=";
+      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/bolt-v1.4.0/pi-bolt-runtime-linux-x64.tar.gz";
+      hash = "sha256-x553yV/4ULC50tOJ0iW6aYcCN+dQBuzCbxu11Ynm/9I=";
     };
     aarch64-linux = fetchurl {
-      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/bolt-v1.3.1/pi-bolt-runtime-linux-arm64.tar.gz";
-      hash = "sha256-aQs6aOM2zZS148I+UviXJ043Tw1NwDAzLD/OrKRl3O0=";
+      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/bolt-v1.4.0/pi-bolt-runtime-linux-arm64.tar.gz";
+      hash = "sha256-q7fXPrtuCYL0N9UiJiONJ2mb3UhilODYJ3yy+zFvoMs=";
     };
     aarch64-darwin = fetchurl {
-      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/bolt-v1.3.1/pi-bolt-runtime-darwin-arm64.tar.gz";
-      hash = "sha256-qxQZ/Do6O+AG5W43lWFsaRMo3ob7n7OuiQo3wF//HlI=";
+      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/bolt-v1.4.0/pi-bolt-runtime-darwin-arm64.tar.gz";
+      hash = "sha256-0ZlfJHm/8LFVOOyxB/+UbU5wv9/tc/CHBrs3Yk3DX8Q=";
     };
   };
   runtimeSrc =
@@ -72,7 +72,7 @@ stdenv.mkDerivation (finalAttrs: {
     owner = "opensec-git";
     repo = "Pi-Bolt";
     tag = "bolt-v${version}";
-    hash = "sha256-Nv55RdRLQL9Uvb2YiWe/8YSpVTPDKO6Hb2Bqpsyy3Lg=";
+    hash = "sha256-USvSg7UzGeqc3mI0WZPSetwJ+FXPInVqJyAHug/Rd5M=";
   };
 
   inherit runtimeSrc;

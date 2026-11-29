@@ -1,6 +1,6 @@
-# Handover: finishing nixpkgs PR #586143 (`pi-bolt: init at 1.3.1`)
+# Handover: finishing nixpkgs PR #586143 (`pi-bolt: init at 1.4.0`)
 
-Written 2026-11-14; updated after the Pi-Bolt 1.3.1 bump. The remaining steps are yours to run — the
+Written 2026-11-14; updated after the Pi-Bolt 1.4.0 bump. The remaining steps are yours to run — the
 agent is blocked from `git push` and from `gh` writes by design (see
 `.agents/skills/nixpkgs-contributing/`).
 
@@ -9,15 +9,14 @@ agent is blocked from `git push` and from `gh` writes by design (see
 | | |
 | --- | --- |
 | PR | **#586143** — head `darrenmeehan:pi-bolt-nixpkgs` @ `481f5e04326e` (**1.2.1**, the old head), still **draft**, title still says `init at 1.2.1` |
-| Local branch | **`pi-bolt-131`** @ **`fd8178f40c7e`** — `pi-bolt: init at 1.3.1`, rebased onto master `ede7a10003f8`; **not pushed** |
-| Version bump | `./update.sh` only: source and the three runtime hashes. `RUNTIME_STAMP` (`13ef7565ee8ee6b5`) and `npmDepsHash` unchanged — patch release, no engine or dependency change. No derivation logic changed |
-| Local builds of 1.3.1 | ✅ `-A pi-bolt.passthru.tests` → `1.6.0 (Pi-Bolt 1.3.1, linux-x64-baseline, JIT off)`, re-run on the rebased head (`0pk28a8…`); ✅ four extensions + `.override { jitSupport = true; cpu = "native"; }` → `1.6.0 (Pi-Bolt 1.3.1, linux-x64-jit, JIT on)` |
-| Local lints | ✅ `nix-build ci -A nixpkgs-vet` on `fd8178f` against `ede7a10` → `Validated successfully`, zero findings; ✅ `nix-build ci -A fmt.check` → 50 019 files, 0 changed; ✅ `nixfmt --check` |
-| Local `nixpkgs-review` | ✅ `rev HEAD --no-shell` on the full clone: **1 package built: `pi-bolt`**, 0 failed. The derivation was already in the store from the earlier build, so it was not recompiled — same drv hash, so the same artifact is what CI would produce |
+| Local branch | **`pi-bolt-131`** @ **`598f0f70b5d2`** — `pi-bolt: init at 1.4.0` on master `ede7a10003f8`; **not pushed** |
+| Version bump | `./update.sh`: source, three runtime hashes, `npmDepsHash`, and `RUNTIME_STAMP` `13ef7565…` → **`710691eb0ea6cd84`** (engine moved). No derivation logic changed; every `postPatch` substitution still matches |
+| Local builds of 1.4.0 | ✅ `-A pi-bolt.passthru.tests` → `1.7.0 (Pi-Bolt 1.4.0, linux-x64-baseline, JIT off)`; ✅ four extensions + `.override { jitSupport = true; cpu = "native"; }` → `1.7.0 (Pi-Bolt 1.4.0, linux-x64-jit, JIT on)` |
+| Local checks on `598f0f7` | ✅ `nixpkgs-vet` vs base `ede7a10` → `Validated successfully`, zero findings; ✅ `ci -A fmt.check` → 50 086 files, 0 changed; ✅ `nixpkgs-review rev HEAD --no-shell` → **1 package built: `pi-bolt`**, 0 failed; ✅ `nixfmt --check` |
 | Clone | converted to a **full** clone on 2026-11-25 (`git fetch --unshallow`, 6.3 GB, ~40 min). This is what makes `nixpkgs-review rev HEAD` and plain `git rebase` work at all |
-| nix-config | `pkgs/pi-bolt/package.nix` mirrored to 1.3.1 (nixpkgs-fmt), **switched on the laptop**: `pi-bolt --version` → `1.6.0 (Pi-Bolt 1.3.1, linux-x64-jit, JIT on)`; dev-1 still needs its own pull+switch after the push |
-| CI / review on 1.3.1 | ❌ none — the PR still serves `481f5e0`, so every check must be re-run after the push |
-| PR body | 1.3.1 draft at `docs/pi-bolt-nixpkgs-pr-body.md`, **not applied**; the live body still claims `JITI_FS_CACHE=true` |
+| nix-config | `pkgs/pi-bolt/package.nix` mirrored to 1.4.0 (nixpkgs-fmt), **switched on the laptop**: `1.7.0 (Pi-Bolt 1.4.0, linux-x64-jit, JIT on)`, engine stamp `710691eb0ea6cd84`, 13 built-ins; dev-1 still needs its own pull+switch after the push |
+| CI / review on 1.4.0 | ❌ none — the PR still serves `481f5e0`, so every check must be re-run after the push |
+| PR body | 1.4.0 draft at `docs/pi-bolt-nixpkgs-pr-body.md`, **not applied**; the live body still claims `JITI_FS_CACHE=true` |
 | Reviewer | none yet (`reviewDecision` empty; `7.no default reviewers`) |
 | ofBorg | never built — it doesn't build drafts |
 | Local clone | `~/code/nix-config/nixpkgs-pr` (**full**, 6.3 GB; `origin` = NixOS/nixpkgs, `fork` = darrenmeehan/nixpkgs) |
@@ -29,7 +28,7 @@ the `Assisted-by:` trailer.
 
 ## Steps
 
-Nothing from the earlier head carries over — the head moved to 1.3.1.
+Nothing from the earlier head carries over — the head moved to 1.4.0.
 
 ```bash
 cd ~/code/nix-config/nixpkgs-pr
@@ -43,28 +42,28 @@ git log --oneline origin/master..HEAD
 git diff origin/master..HEAD -- pkgs/by-name/pi/pi-bolt maintainers/maintainer-list.nix
 ```
 
-**2. Push.** `fork/pi-bolt-nixpkgs` is at `481f5e04326e`, so the lease holds; expect `fd8178f40c7e`
+**2. Push.** `fork/pi-bolt-nixpkgs` is at `481f5e04326e`, so the lease holds; expect `598f0f70b5d2`
 on the PR. Note the new branch name:
 
 ```bash
 git push --force-with-lease fork pi-bolt-131:pi-bolt-nixpkgs
 ```
 
-**3. Retitle the PR** to `pi-bolt: init at 1.3.1` — the commit headline and the body already say
-1.3.1; the title is the last place still on 1.2.1:
+**3. Retitle the PR** to `pi-bolt: init at 1.4.0` — the commit headline and the body already say
+1.4.0; the title is the last place still on 1.2.1:
 
 ```bash
-gh pr edit 586143 --title 'pi-bolt: init at 1.3.1'
+gh pr edit 586143 --title 'pi-bolt: init at 1.4.0'
 ```
 
-Then confirm GitHub took the push and CI started (expect `fd8178f40c7e`):
+Then confirm GitHub took the push and CI started (expect `598f0f70b5d2`):
 
 ```bash
 gh pr view 586143 --json headRefOid,isDraft,state
 gh pr checks 586143 --watch          # minutes, not a hang
 ```
 
-**4. Run nixpkgs-review on the pushed 1.3.1 PR.** Results for the old head are void.
+**4. Run nixpkgs-review on the pushed 1.4.0 PR.** Results for the old head are void.
 
 ```bash
 nix run nixpkgs#nixpkgs-review -- pr 586143 --no-shell
@@ -94,17 +93,19 @@ gh pr comment 586143 --body 'You were right — the trailers were missing on tho
 
 ## Already verified (no need to repeat)
 
-Local runs, sandbox on, x86_64-linux. Nothing here is CI — CI has not seen 1.3.1 at all yet:
+Local runs on `598f0f70b5d2`, sandbox on, x86_64-linux. Nothing here is CI — CI has not seen 1.4.0
+at all yet, and the `nixpkgs-review` verdict came from a cache hit on the derivation this session
+already compiled:
 
 | Check | Command | Result |
 | --- | --- | --- |
 | format | `nixfmt --check pkgs/by-name/pi/pi-bolt/package.nix` | clean |
-| build + tests | `nix-build -A pi-bolt.passthru.tests --no-out-link` | ✅ `versionCheckHook` + `passthru.tests.aot` pass |
-| whole tree | `nix-build ci -A fmt.check` | ✅ 50 019 files, 0 changed |
-| nixpkgs-vet | `nix-build ci -A nixpkgs-vet --arg base /tmp/nixpkgs-base --arg head $PWD` | ✅ `Validated successfully`, zero findings (base `ede7a10`, head `fd8178f` descends from it) |
-| package-set review | `nixpkgs-review rev HEAD --no-shell` | ✅ 1 package built: `pi-bolt`, 0 failed |
+| build + tests | `nix-build -A pi-bolt.passthru.tests --no-out-link` | ✅ `versionCheckHook` + `passthru.tests.aot` pass on 1.4.0 |
+| whole tree | `nix-build ci -A fmt.check` | ✅ 50 086 files, 0 changed |
+| nixpkgs-vet | `nix-build ci -A nixpkgs-vet --arg base /tmp/nixpkgs-base --arg head $PWD` | ✅ `Validated successfully`, zero findings (base `ede7a10`, head `598f0f7` descends from it) |
+| package-set review | `nixpkgs-review rev HEAD --no-shell` | ✅ 1 package built: `pi-bolt`, 0 failed (realised from the session's own build; no fresh compile) |
 | extensions | `pi-bolt.withExtensions [guardrails, leash, pi-diff, pi-task]` | ✅ builds, 13 built-ins in `doctor` |
-| daily driver | same + `.override { jitSupport = true; cpu = "native"; }` | ✅ `1.6.0 (Pi-Bolt 1.3.1, linux-x64-jit, JIT on)` on 1.3.1; 1.3.0 was the same string with `1.3.0` |
+| daily driver | same + `.override { jitSupport = true; cpu = "native"; }` | ✅ `1.7.0 (Pi-Bolt 1.4.0, linux-x64-jit, JIT on)` |
 
 These were run by subagents against the rebased head, so they replace the 1.2.1 results entirely
 (those were verified against a base the old head no longer sits on). If master moves before you
