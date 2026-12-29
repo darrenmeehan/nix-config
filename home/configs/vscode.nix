@@ -33,8 +33,8 @@
       # donjayamanne.git-extension-pack
       codezombiech.gitignore
       # Github
-      github.copilot
-      github.copilot-chat
+      # Copilot is built into VS Code now; the standalone extensions were
+      # removed from nixpkgs (2026-12-11).
       github.vscode-pull-request-github
       github.vscode-github-actions
       # ziyasal.vscode-open-in-github

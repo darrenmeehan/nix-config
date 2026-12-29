@@ -152,8 +152,9 @@ in
 
       ansible-lint
       ansible
-      # python311 → sphinx 9.1 dropped py3.11 support; use python312
-      (python312.withPackages (ps: with ps; [
+      # python312 → sphinx 9.2.0 (pulled in by pip's build) needs py3.13+, so
+      # track the default python3 instead of naming a version
+      (python3.withPackages (ps: with ps; [
         packer
         pip
         tox
