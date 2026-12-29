@@ -1,0 +1,111 @@
+# Target topology — split-plane home lab on 192.168.99.0/24.
+# Source of truth for the text version: docs/planes.md.
+# Render: nix develop -c ./scripts/render-diagrams.sh
+#
+# Legend: solid = physical GbE, orange thick = PoE+, dashed = logical flow.
+
+direction: down
+
+classes: {
+  phys: {
+    style.stroke-width: 2
+  }
+  poe: {
+    style.stroke: "#e07b00"
+    style.stroke-width: 4
+  }
+  flow: {
+    style.stroke-dash: 4
+    style.stroke: "#4a6fa5"
+  }
+}
+
+isp: "ISP modem / ONT" {
+  shape: cloud
+}
+
+edge_router: "Data Plane — edge-router (CWT N18, 192.168.99.1)" {
+  direction: down
+
+  p1: "P1 · WAN (DHCP client)"
+  nat: "NAT + firewall"
+  kea: "Kea DHCP · pool 192.168.99.50–200"
+  unbound: "Unbound DNS · internalDns .lan"
+  exporter: "node_exporter :9100"
+
+  br0: "br0 · 192.168.99.1/24" {
+    p2: "P2 · uplink to TL-SG108PE port 5"
+    p4: "P4 · direct admin crash-cart port"
+  }
+
+  p2 -> br0.p2: "" { class: phys }
+  br0.p4 -> p4: "" { class: phys }
+  p1 -> nat
+  nat -> kea
+  nat -> unbound
+  br0 -> nat
+}
+
+switch: "Core switch — TP-Link TL-SG108PE · 192.168.99.2" {
+  direction: right
+
+  p1: "P1 PoE+"
+  p2: "P2 PoE+"
+  p3: "P3 PoE+"
+  p4: "P4 PoE+ (spare)"
+  p5: "P5 → edge-router P2"
+  p6: "P6 → mgmt"
+  p7: "P7 → Proxmox"
+  p8: "P8 (spare)"
+}
+
+mgmt: "Management Plane — mgmt (ThinkStation, 192.168.99.10)" {
+  direction: down
+  nic: "enp? · TL-SG108PE P6"
+  unifi: "UniFi Controller\n8443 UI · 8080 inform · 10001/udp"
+  prometheus: "Prometheus :9090"
+  grafana: "Grafana :3000"
+  prometheus -> grafana: "datasource"
+}
+
+proxmox: "Compute — Proxmox host · 192.168.99.11 (vmbr0)" {
+  direction: right
+  media: "media\n192.168.99.20"
+  rocinante: "rocinante\n192.168.99.21"
+  app_node: "app-node\n192.168.99.22"
+}
+
+aps: "Wireless — 3× UniFi AP AC Pro" {
+  direction: right
+  ap1: "ap-1 · 192.168.99.30"
+  ap2: "ap-2 · 192.168.99.31"
+  ap3: "ap-3 · 192.168.99.32"
+}
+
+clients: "Wireless clients · DHCP 192.168.99.50–200" {
+  shape: cylinder
+}
+
+isp -> edge_router.p1: "GbE" { class: phys }
+edge_router.br0.p2 -> switch.p5: "GbE uplink" { class: phys }
+switch.p6 -> mgmt.nic: "GbE" { class: phys }
+switch.p7 -> proxmox: "GbE" { class: phys }
+switch.p1 -> aps.ap1: "PoE+" { class: poe }
+switch.p2 -> aps.ap2: "PoE+" { class: poe }
+switch.p3 -> aps.ap3: "PoE+" { class: poe }
+aps.ap1 -> clients: "Wi-Fi"
+aps.ap2 -> clients: "Wi-Fi"
+aps.ap3 -> clients: "Wi-Fi"
+
+# Logical management flows (no extra cabling)
+mgmt.prometheus -> edge_router.exporter: "scrape :9100" { class: flow }
+mgmt.prometheus -> mgmt.unifi: "" { class: flow }
+aps.ap1 -> mgmt.unifi: "inform :8080 / discovery 10001/udp" { class: flow }
+clients -> edge_router.kea: "DHCP 67/udp" { class: flow }
+clients -> edge_router.unbound: "DNS 53/udp+tcp" { class: flow }
+
+edge_router.p4 -> switch.p4: "NEVER: P2 + P4 to the switch = L2 loop" {
+  class: flow
+  style.stroke: "#c0392b"
+  style.stroke-dash: 2
+}

@@ -1,0 +1,79 @@
+# Stage 1 (parallel, double-NAT bench behind the live Deco) vs Stage 2 (single
+# cable cutover). Runbook: docs/runs/2026-12-30-deco-parallel-build-cutover.md
+# Render: nix develop -c ./scripts/render-diagrams.sh
+
+direction: right
+
+classes: {
+  phys: {
+    style.stroke-width: 2
+  }
+  poe: {
+    style.stroke: "#e07b00"
+    style.stroke-width: 4
+  }
+  live: {
+    style.stroke: "#c0392b"
+  }
+}
+
+stage1: "Stage 1 — Parallel double-NAT bench" {
+  direction: down
+
+  isp1: "ISP modem / ONT" { shape: cloud }
+
+  deco: "TP-Link Deco mesh · 192.168.68.0/24 (LIVE — leave alone)" {
+    direction: down
+    deco_lan: "Deco LAN port"
+    existing: "existing house clients\nphones · laptops · TVs"
+    deco_lan -> existing: "stay on 192.168.68.0/24"
+  }
+
+  lab: "Lab — 192.168.99.0/24 (new, two NATs deep)" {
+    direction: down
+    router1: "edge-router · P1 = WAN DHCP from Deco · LAN 192.168.99.1"
+    sw1: "TL-SG108PE · 192.168.99.2"
+    mgmt1: "mgmt · 192.168.99.10"
+    pve1: "Proxmox · 192.168.99.11"
+    aps1: "3× AP AC Pro · 192.168.99.30–32"
+    router1 -> sw1: "P2 → P5"
+    sw1 -> mgmt1: "P6" { class: phys }
+    sw1 -> pve1: "P7" { class: phys }
+    sw1 -> aps1: "P1–P3 PoE+" { class: poe }
+  }
+
+  isp1 -> deco: "WAN" { class: live }
+  deco.deco_lan -> lab.router1: "one LAN cable → router P1" { class: live }
+}
+
+stage2: "Stage 2 — Final single-cable cutover" {
+  direction: down
+
+  isp2: "ISP modem / ONT (bridge mode)" { shape: cloud }
+
+  lab2: "Home network — 192.168.99.0/24 (single NAT)" {
+    direction: down
+    router2: "edge-router · P1 = ISP · LAN 192.168.99.1"
+    sw2: "TL-SG108PE · 192.168.99.2"
+    mgmt2: "mgmt · 192.168.99.10"
+    pve2: "Proxmox · 192.168.99.11"
+    aps2: "3× AP AC Pro · 192.168.99.30–32"
+    home2: "all house clients · DHCP 192.168.99.50–200"
+    router2 -> sw2: "P2 → P5"
+    sw2 -> mgmt2: "P6" { class: phys }
+    sw2 -> pve2: "P7" { class: phys }
+    sw2 -> aps2: "P1–P3 PoE+" { class: poe }
+    aps2 -> home2: "Wi-Fi"
+  }
+
+  deco_off: "TP-Link Deco — powered off, retired" {
+    style.stroke-dash: 3
+  }
+
+  isp2 -> lab2.router2: "same cable, moved off the Deco" { class: phys }
+  deco_off -> lab2: "no longer in path" { style.stroke-dash: 3 }
+}
+
+stage1 -> stage2: "cutover (runbook §Stage 2)" {
+  style.stroke-dash: 4
+}

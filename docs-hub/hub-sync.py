@@ -14,9 +14,10 @@ of every file it copies: missing keys are filled in (``project`` always,
 A file whose YAML does not parse is reported and skipped - the rest of the site
 still builds, because one bad file must not take the hub down.
 
-shortcut: non-markdown assets (images) next to docs are not staged, so relative
-image links render broken in the hub; add colocated-page staging when a source
-needs its images published.
+Non-markdown files next to the docs (images, e.g. docs/diagrams/*.svg) are
+copied to the same relative path, so relative links keep working. Because a page
+is staged as a bundle one directory deeper than its source, relative links to
+those assets get one extra ``../`` on the way.
 """
 
 from __future__ import annotations
@@ -39,6 +40,8 @@ import yaml
 FRONTMATTER_RE = re.compile(
     r"\A---[ \t]*\r?\n(?P<yaml>.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.S
 )
+# [text](target) / ![alt](target): group 2 is the link target.
+ASSET_LINK_RE = re.compile(r"(!?\[[^\]]*\]\()([^)\s]+)")
 # docs/specs/x.md -> type "spec". Anything outside these four is "doc".
 TYPE_BY_DIR = {"specs": "spec", "research": "research", "runs": "run", "adr": "adr"}
 TYPES = {"spec", "research", "run", "adr"}
@@ -198,6 +201,27 @@ def as_list(value: object) -> list[str]:
     return [str(value)]
 
 
+def relink(body: str, md: Path) -> str:
+    """Pages are staged as bundles one directory deeper than in the repo, so a
+    relative link to a copied asset needs one more ``../``."""
+    def swap(match: re.Match) -> str:
+        target = match.group(2)
+        if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:|/|#", target):
+            return match.group(0)
+        path, sep, fragment = target.partition("#")
+        if not (md.parent / path).exists():
+            return match.group(0)
+        if path.endswith(".md"):
+            # a page is staged as <name>/index.md, so point at the directory;
+            # zola drops a leading YYYY-MM-DD- date from the page slug
+            head, _, name = path[:-3].rpartition("/")
+            name = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", name)
+            path = f"{head}/{name}/" if head else f"{name}/"
+        return f"{match.group(1)}../{path}{sep}{fragment}"
+
+    return ASSET_LINK_RE.sub(swap, body)
+
+
 def convert(md: Path, project: str, rel: Path) -> tuple[str, list[str], list[str]]:
     """Build the staged page text. Returns (text, warnings, errors)."""
     warnings: list[str] = []
@@ -264,7 +288,7 @@ def convert(md: Path, project: str, rel: Path) -> tuple[str, list[str], list[str
     lines = ["+++", f"title = {toml_string(title)}", f"date = {date}", "[taxonomies]"]
     lines += [f"{kind} = {toml_array(values)}" for kind, values in taxonomies.items()]
     lines += ["+++", ""]
-    return "\n".join(lines) + "\n" + body.lstrip("\n"), warnings, []
+    return "\n".join(lines) + "\n" + relink(body.lstrip("\n"), md), warnings, []
 
 
 # ── site ─────────────────────────────────────────────────────────────────────
@@ -292,6 +316,12 @@ def stage(
         page.parent.mkdir(parents=True, exist_ok=True)
         page.write_text(text, encoding="utf-8")
         entry["docs"] += 1
+
+    # Assets (diagrams, images) keep their path relative to docs/ and land
+    # beside the page bundles that link to them.
+    for asset in sorted(docs.rglob("*")):
+        if asset.is_file() and asset.suffix.lower() != ".md":
+            write_file(dest / asset.relative_to(docs), asset.read_bytes())
 
 
 def ensure_indexes(

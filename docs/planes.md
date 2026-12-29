@@ -1,24 +1,49 @@
+---
+title: "Data Plane vs Management Plane — two hosts, one VLAN"
+date: 2026-12-29T19:45:00Z
+project: "nix-config"
+agent: "pi"
+type: "spec"
+status: "verified"
+tags: ["networking", "edge-router", "mgmt", "vlan"]
+---
+
 # Data Plane vs Management Plane — two hosts, one VLAN
 
-New home-lab networking stricture: the **data plane** (routing, DHCP, DNS,
-NAT) and the **management plane** (UniFi controller + observability) run on
-**separate physical hosts**. Keeps a router rebuild from taking the UniFi
-controller and dashboards down, and vice versa.
+Home-lab networking design: the **data plane** (routing, DHCP, DNS, NAT) and
+the **management plane** (UniFi controller + observability) run on **separate
+physical hosts**. Keeps a router rebuild from taking the UniFi controller and
+dashboards down, and vice versa.
+
+Everything below lives on one flat VLAN, `192.168.99.0/24`. The build happens
+in parallel behind the existing TP-Link Deco mesh (`192.168.68.0/24`) and the
+cutover is a single cable move — see the runbook
+[2026-12-29-pi-deco-parallel-build-cutover.md](runs/2026-12-29-pi-deco-parallel-build-cutover.md).
+
+![Network architecture — target 192.168.99.0/24 topology](diagrams/network-architecture.svg)
 
 ## The two hosts
 
 ```
-                    ┌──────────────────────────────────────────────┐
-   ISP modem/       │ DATA PLANE — edge-router (CWT N18 Mini PC)   │
-   gateway ─WAN/DHCP─│   NAT · Kea DHCP · Unbound DNS · node_exporter │
-                    └──────────────┬───────────────────────────────┘
-                                   │ LAN 192.168.99.1/24 (trusted)
-                                   │
-                    ┌──────────────▼───────────────────────────────┐
-                    │ MANAGEMENT PLANE — mgmt (ThinkStation)        │
-                    │   UniFi · Prometheus · Grafana               │
-                    │   192.168.99.10/24                           │
-                    └──────────────────────────────────────────────┘
+   ISP modem/ONU
+        │ WAN (DHCP client)
+   ┌────▼─────────────────────────────────────────────────┐
+   │ DATA PLANE — edge-router (CWT N18 Mini PC)           │
+   │   192.168.99.1 · NAT · Kea DHCP · Unbound DNS        │
+   │   node_exporter :9100 · no UniFi/Prometheus here     │
+   └────┬─────────────────────────────────────────────────┘
+        │ P2 → TL-SG108PE port 5 (P4 = crash-cart, unplugged in normal use)
+   ┌────▼─────────────────────────────────────────────────┐
+   │ CORE SWITCH — TP-Link TL-SG108PE · 192.168.99.2      │
+   │   P1-P3 PoE+ → 3× AP AC Pro · P6 → mgmt · P7 → Proxmox│
+   └────┬──────────────────────────────────┬──────────────┘
+        │ P6                               │ P7
+   ┌────▼─────────────────────┐   ┌────────▼───────────────────┐
+   │ MANAGEMENT — mgmt        │   │ COMPUTE — Proxmox host     │
+   │ ThinkStation · .10       │   │ .11 (vmbr0)                │
+   │ UniFi · Prometheus ·     │   │  media .20 · rocinante .21 │
+   │ Grafana                  │   │  app-node .22              │
+   └──────────────────────────┘   └────────────────────────────┘
 ```
 
 | | `edge-router` | `mgmt` |
@@ -28,7 +53,67 @@ controller and dashboards down, and vice versa.
 | IP | WAN: DHCP client · LAN `192.168.99.1/24` | static `192.168.99.10/24` |
 | Services | Kea DHCP, Unbound DNS, NAT, node_exporter | UniFi, Prometheus, Grafana |
 | Config dir | `hosts/edge-router/` | `hosts/mgmt/` |
-| Build artifacts | USB ISO | none (plain `nixos-rebuild`) |
+| Build artifacts | USB ISO (`nix build .#edge-router-iso`) | none (plain `nixos-rebuild`) |
+
+## Hardware inventory
+
+| Device | Model | Role | Address | Notes |
+| --- | --- | --- | --- | --- |
+| Edge router | CWT N18 Mini PC | Data plane: NAT, DHCP, DNS | `192.168.99.1` | 6-port NIC; P1 WAN, P2 switch uplink, P4 crash-cart. Wiped from the factory OPNsense image. |
+| Core switch | TP-Link TL-SG108PE | L2 core, PoE+ for the APs | `192.168.99.2` | Easy Smart managed (VLAN-ready, web UI). P1-P4 PoE+ 802.3af/at, P5-P8 GbE. |
+| Management host | ThinkStation | UniFi + Prometheus + Grafana | `192.168.99.10` | static, switch port 6 |
+| Proxmox host | (existing PVE box) | VM host, `vmbr0` | `192.168.99.11` | static, switch port 7 |
+| Proxmox VMs | — | `media`, `rocinante`, `app-node` | `192.168.99.20-22` | Kea reservations (static leases) + internal DNS |
+| Access points | 3× Ubiquiti UniFi AP AC Pro | Wi-Fi | `192.168.99.30-32` | switch ports 1-3, PoE+ (~9 W each), adopted fresh by `mgmt` |
+| Spare (shelf) | TP-Link TL-SG1005P | unmanaged PoE+ | — | not in the active topology |
+| **Excluded** | TP-Link TL-RP108GE | Reverse Passive PoE switch | — | **Keep out of the core rack.** It cannot be powered by 802.3af/at and it puts unnegotiated voltage on port 8 — it can damage gear. |
+
+## Physical port map
+
+**edge-router (CWT N18):**
+
+| Port | Interface | Role |
+| --- | --- | --- |
+| P1 | `wan` (placeholder `enp1s0`) | ISP modem — DHCP client. During the parallel bench: a Deco LAN port. |
+| P2 | in `br0` | the single uplink to the core switch (TL-SG108PE port 5) |
+| P4 | in `br0` | direct admin / crash-cart port |
+
+> **L2 loop warning:** P2 and P4 are both members of `br0`. **Never** cable
+> both to the switch (or to each other) — two bridged ports into the same
+> segment is a bridging loop. P4 stays unplugged except for a crash cart.
+
+**TL-SG108PE (Easy Smart, `192.168.99.2`):**
+
+| Port | Link | PoE |
+| --- | --- | --- |
+| P1 | `ap-1` (`192.168.99.30`) | PoE+ 802.3af/at |
+| P2 | `ap-2` (`192.168.99.31`) | PoE+ |
+| P3 | `ap-3` (`192.168.99.32`) | PoE+ |
+| P4 | spare | PoE+ |
+| P5 | `edge-router` P2 (uplink) | no |
+| P6 | `mgmt` (`192.168.99.10`) | no |
+| P7 | Proxmox host (`192.168.99.11`) | no |
+| P8 | spare | no |
+
+## IP allocation
+
+| Range | Use | Assignment |
+| --- | --- | --- |
+| `192.168.99.1` | `edge-router` LAN gateway | static (config) |
+| `192.168.99.2` | TL-SG108PE management | static (switch web UI) |
+| `192.168.99.10` | `mgmt` | static (config) |
+| `192.168.99.11` | Proxmox host `vmbr0` | static (Proxmox) |
+| `192.168.99.20-29` | Proxmox VMs — `.20` media, `.21` rocinante, `.22` app-node | Kea reservation (MAC still TODO, see below) |
+| `192.168.99.30-32` | `ap-1`…`ap-3` | Kea reservation (MAC still TODO) |
+| `192.168.99.50-200` | dynamic pool (phones, laptops, TVs) | Kea |
+
+**Static leases are scaffolded, not armed yet.** `hosts/edge-router/default.nix`
+carries a `staticLeases` attrset with `mac = null` on every entry: a `null`
+MAC means "not read off the bench yet", so the reservation is skipped and Kea
+still starts. Fill in the MAC and the reservation appears with no other edit.
+`internalDns.enable` stays `false` for the same reason — flip it once the MACs
+are in, and `router.lan`, `switch.lan`, `mgmt.lan`, `proxmox.lan`,
+`media.lan`, `rocinante.lan`, `app-node.lan`, `ap-1.lan`…`ap-3.lan` resolve.
 
 ## How they talk
 
@@ -40,6 +125,8 @@ controller and dashboards down, and vice versa.
 - **UniFi adoption:** same broadcast domain, so APs discover the controller
   on `mgmt` via UDP 10001. The router's DHCP doesn't hand out `.10` (it's
   above the `.50-.200` pool), so `mgmt`'s static IP never clashed.
+- **Switch management** is the switch's own web UI on `192.168.99.2` — it is
+  not managed by Nix (no `services.*` for it), only its address is planned here.
 
 ## Build & test loop (dev machine only — never `switch` to this laptop)
 
@@ -49,6 +136,9 @@ nix build .#edge-router-iso
 
 # dry-eval any host without applying anything (safe, read-only)
 nix eval .#nixosConfigurations.mgmt.config.networking.hostName
+
+# re-render the diagrams in docs/diagrams/ after editing a .d2 source
+nix develop -c ./scripts/render-diagrams.sh
 ```
 
 > The two hosts are added under `nixosConfigurations.{edge-router,mgmt}` and
@@ -58,18 +148,24 @@ nix eval .#nixosConfigurations.mgmt.config.networking.hostName
 
 ## Full bring-up sequence
 
-1. **Build the router ISO** → write to USB → boot the CWT N18 → install
-   `#edge-router` (see `hosts/edge-router/README.md`).
-2. **Plug in the cables** (exact mapping in each host README):
-   ISP gateway → router WAN port; switch → router LAN port; ThinkStation →
-   switch.
-3. Router comes up: Kea hands out `192.168.99.50-200`, Unbound resolves,
-   NAT works. Verify from a LAN client (`nslookup`, `curl` out).
-4. **Install `mgmt`** (ThinkStation): plug into the switch, boot installer,
-   `nixos-install --flake ...#mgmt` (see `hosts/mgmt/README.md`).
-5. UniFi wizard on `https://192.168.99.10:8443`, adopt APs. Grafana on
-   `http://192.168.99.10:3000`, then build dashboards against the
-   pre-provisioned Prometheus datasource (scraping both hosts).
+See the runbook for the commands, in order:
+[2026-12-29-pi-deco-parallel-build-cutover.md](runs/2026-12-29-pi-deco-parallel-build-cutover.md).
+In outline:
+
+1. **Bench the switch** (`192.168.99.2`) and cable the lab: router P2 → switch
+   P5, `mgmt` → P6, Proxmox → P7, APs → P1-P3.
+2. **Stage 1 — parallel double-NAT:** ISPs → Deco (`192.168.68.0/24`) → a
+   Deco LAN port → router P1 (WAN DHCP). The lab is `192.168.99.0/24` behind
+   two NATs; the house stays on the Deco.
+3. **Install `edge-router`** from the USB ISO, discover the NIC names, fill
+   `wan`/`lanPorts`, then the static lease MACs.
+4. **Install `mgmt`** (ThinkStation), factory-reset the 3 APs and adopt them
+   into the fresh UniFi controller on `mgmt`.
+5. **Move Proxmox + VMs** onto `192.168.99.11` / `.20-.22`.
+6. **Stage 2 — single-cable cutover:** move the ISP cable to router P1, put
+   the modem in bridge mode, power off the Deco.
+
+![Deco → NixOS parallel build and single-cable cutover](diagrams/deco-cutover.svg)
 
 ## Maintenance
 
