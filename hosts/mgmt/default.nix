@@ -14,7 +14,10 @@ let
   gw = "192.168.99.1";
 in
 {
-  imports = [ ./hardware-configuration.nix ];
+  imports = [
+    ./hardware-configuration.nix
+    ../../modules/internal-ca.nix
+  ];
 
   # ── Identity ─────────────────────────────────────────────────────────────
   system.stateVersion = "26.05";
@@ -38,8 +41,9 @@ in
   networking.firewall.enable = true;
   networking.firewall.allowedTCPPorts = [
     22                           # SSH
-    3000                         # Grafana web UI (bound to the LAN NIC below)
-    8443                         # UniFi web UI
+    80                           # nginx (ACME http-01 + redirect)
+    443                          # nginx TLS (home.arpa vhosts)
+    8443                         # UniFi web UI (direct; also proxied by nginx)
   ];
   networking.firewall.allowedUDPPorts = [
     10001                        # UniFi AP discovery/inform
@@ -55,12 +59,91 @@ in
     openFirewall = true;
   };
 
+  # ── Internal PKI (step-ca, ACME) ────────────────────────────────────────
+  # One-time offline bootstrap (root + name-constrained home.arpa intermediate)
+  # is documented in docs/runs/deco-to-nixos-cutover.md. The key material lives
+  # OUTSIDE the nix store at /var/lib/secrets/step-ca/ (public crt + secret key
+  # + intermediate password). `settings` below only holds runtime paths, never
+  # key bytes, so evaluation is pure and builds carry no secrets.
+  services.step-ca = {
+    enable = true;
+    address = "192.168.99.10";
+    port = 8444; # step-ca ACME; 8443 is taken by UniFi
+    openFirewall = true;
+    intermediatePasswordFile = "/var/lib/secrets/step-ca/password";
+    settings = {
+      root = "/var/lib/secrets/step-ca/root_ca.crt";
+      crt = "/var/lib/secrets/step-ca/intermediate_ca.crt";
+      key = "/var/lib/secrets/step-ca/intermediate_ca.key";
+      dnsNames = [ "ca.home.arpa" "mgmt.home.arpa" "192.168.99.10" ];
+      logger.format = "text";
+      db = {
+        type = "badgerv2";
+        dataSource = "/var/lib/step-ca/db";
+      };
+      authority.provisioners = [
+        {
+          type = "ACME";
+          name = "acme";
+        }
+      ];
+    };
+  };
+
+  # ── HTTPS reverse proxy (terminates home.arpa TLS, ACME from step-ca) ─────
+  # ACME is pointed at step-ca's IP:port, NOT ca.home.arpa, so cert issuance
+  # cannot deadlock on a name that itself needs a cert. Root trust comes from
+  # modules/internal-ca.nix (root_ca.crt, once bootstrapped).
+  security.acme = {
+    acceptTerms = true;
+    defaults = {
+      server = "https://192.168.99.10:8444/acme/acme/directory";
+      email = "admin@home.arpa";
+    };
+  };
+  services.nginx = {
+    enable = true;
+    recommendedProxySettings = true;
+    recommendedTlsSettings = true;
+    virtualHosts = {
+      "unifi.home.arpa" = {
+        forceSSL = true;
+        enableACME = true;
+        locations."/" = {
+          proxyPass = "https://127.0.0.1:8443";
+          proxyWebsockets = true;
+        };
+      };
+      "grafana.home.arpa" = {
+        forceSSL = true;
+        enableACME = true;
+        locations."/" = { proxyPass = "http://127.0.0.1:3000"; };
+      };
+      "prometheus.home.arpa" = {
+        forceSSL = true;
+        enableACME = true;
+        locations."/" = { proxyPass = "http://127.0.0.1:9090"; };
+      };
+      "loki.home.arpa" = {
+        forceSSL = true;
+        enableACME = true;
+        locations."/" = { proxyPass = "http://127.0.0.1:3100"; };
+      };
+    };
+  };
+
   # ── Prometheus (central scraper) ─────────────────────────────────────────
   services.prometheus = {
     enable = true;
-    listenAddress = "192.168.99.10";       # LAN-bound
+    listenAddress = "127.0.0.1";           # behind nginx (grafana + prometheus.home.arpa)
     port = 9090;
-    extraFlags = [ "--web.enable-lifecycle" ];
+    extraFlags = [
+      "--web.enable-lifecycle"
+      # shortcut: OTLP receiver is on but loopback-only behind nginx. When
+      # app-node starts pushing metrics it needs a LAN listener
+      # (--web.listen-address=192.168.99.10:9090) + a 9090 firewall rule.
+      "--web.enable-otlp-receiver"
+    ];
     exporters = {
       node = {
         enable = true;                      # scrape ourselves
@@ -84,10 +167,10 @@ in
     enable = true;
     settings = {
       server = {
-        domain = "192.168.99.10";
-        http_addr = "192.168.99.10";
+        domain = "grafana.home.arpa";
+        http_addr = "127.0.0.1";           # behind nginx
         http_port = 3000;
-        root_url = "http://192.168.99.10:3000";
+        root_url = "https://grafana.home.arpa";
       };
       "auth.anonymous".enabled = false;      # no anonymous access (was true in the draft)
       "auth.basic".enabled = true;
