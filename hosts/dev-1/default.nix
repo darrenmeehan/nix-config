@@ -21,11 +21,17 @@ let
     pi-curam-security = false;
   };
   # jit on, for the same reason the laptop has it: opensec-pi-fff reaches its
-  # native library through bun:ffi, whose calls a JIT generates. `cpu` stays at
-  # the default (baseline x86-64) because this image is built on the laptop and
-  # run on a different CPU — `native` would tie it to the build machine.
+  # native library through bun:ffi, whose calls a JIT generates.
+  # `cpu` must not be the default baseline here: with JIT on, build-pi.sh passes
+  # --target=bun-linux-x64-baseline, and Bun fetches that target's binary at build
+  # time (``not available for download'' for this runtime, and no network in the
+  # sandbox). AOT (jit off) compiles against its own binary and needs no fetch.
+  # native compiles for the build machine: the laptop (i7-10510U) and dev-1
+  # (i7-8700T) are both AVX2-class with no extra SIMD flags, so a laptop build
+  # runs here. If either machine changes CPU, build on dev-1 itself instead.
   piBolt = (pkgs.pi-bolt.withExtensions piConfig.extensions).override {
     jitSupport = true;
+    cpu = "native";
   };
 in
 {
