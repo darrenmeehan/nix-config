@@ -1,6 +1,6 @@
 # Pi-Bolt extensions: what loads, what it costs, and the guards
 
-**Last updated:** 2026-11-25.
+**Last updated:** 2026-12-29.
 
 How this machine's Pi-Bolt is built, which extensions are compiled into it and
 which load from their files, why seven cannot be compiled in, and what the three
@@ -19,17 +19,17 @@ make bench-pi-bolt    # ten starts: min / median / max time to the prompt
 
 | extension | version | loads as | cost |
 |---|---|---|---|
-| `@aliou/pi-guardrails` | 0.23.0 | **compiled in** — 4 built-ins: path-access, guardrails, permission-gate, herdr | 0 ms |
+| `@aliou/pi-guardrails` | 0.24.2 | **compiled in** — 4 built-ins: path-access, guardrails, permission-gate, herdr | 0 ms |
 | `@heyhuynhgiabuu/pi-diff` | 0.9.3 | **compiled in** | 0 ms |
 | `@melihmucuk/leash` | 1.0.11 | **compiled in** | 0 ms |
 | `@mjasnikovs/pi-task` | 0.42.66 | **compiled in** | 0 ms |
-| `bigpowers` | 2.96.1 | **not loaded** — only its skills, via `settings.skills` | — |
-| `@dietrichgebert/ponytail` | 5.3.3 | run time, JIT | 2 ms |
-| `@plannotator/pi-extension` | 0.28.67 | run time, JIT | 36–60 ms |
-| `pi-agent-browser-native` | 0.9.34 | run time, JIT | 53 ms |
-| `opensec-pi-fff` | 0.11.2 | run time, JIT (`bun:ffi`, so the JIT build is required) | 4 ms |
-| `opensec-pi-todo` | 2.13.1 | run time, JIT | 5 ms |
-| `opensec-pi-subagents` | 0.20.12 | run time, JIT | 41 ms |
+| `bigpowers` | 2.103.4 | **not loaded** — only its skills, via `settings.skills` | — |
+| `@dietrichgebert/ponytail` | 5.4.0 | run time, JIT | 2 ms |
+| `@plannotator/pi-extension` | 0.29.62 | run time, JIT | 36–60 ms |
+| `pi-agent-browser-native` | 0.9.98 | run time, JIT | 53 ms |
+| `opensec-pi-fff` | 0.11.4 | run time, JIT (`bun:ffi`, so the JIT build is required) | 4 ms |
+| `opensec-pi-todo` | 2.13.2 | run time, JIT | 5 ms |
+| `opensec-pi-subagents` | 0.24.2 | run time, JIT | 41 ms |
 | pi-curam-security driver | `~/code/pi-curam-security/drivers/pi` (flake input) | **compiled in** | 0 ms |
 | herdr's `herdr-agent-state.ts` | herdr 0.9.5 | **skipped** — Pi-Bolt has Herdr support of its own | 0 ms |
 

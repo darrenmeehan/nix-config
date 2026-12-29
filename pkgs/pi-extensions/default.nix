@@ -20,7 +20,7 @@ stdenv.mkDerivation {
 
   npmDeps = fetchNpmDeps {
     src = ./npm;
-    hash = "sha256-5NB7ckUNsdgIyVbDaB5r1aJxZSjxwSPdvVXn+GbIR10=";
+    hash = "sha256-oml4wbxv8dRJuQDLwe4N6gb4CMOxF7Vz8P2h3OM6mhQ=";
   };
 
   # Nothing here runs at build time: the extensions are compiled by pi-bolt.

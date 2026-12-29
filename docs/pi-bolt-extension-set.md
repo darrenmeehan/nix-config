@@ -67,12 +67,12 @@ does not lazy-load extensions and `expose`/`deferred` only defers *tools*.
 | `@dietrichgebert/ponytail` | 5.3.3 | working style |
 | `bigpowers` | 2.96.1 | skills + lifecycle method (12 MB). Not loaded as a package since 2026-11-25: its one extension was an unconfigurable git hook. The 80 skills are read from the store through `settings.skills`. |
 | `@mjasnikovs/pi-task` | 0.42.66 | `/task` pipelines |
-| `@plannotator/pi-extension` | 0.28.61 | plan review (50 MB on disk) |
+| `@plannotator/pi-extension` | 0.29.62 | plan review (50 MB on disk) |
 | `pi-agent-browser-native` | 0.9.18 | browser automation |
 | `@heyhuynhgiabuu/pi-diff` | 0.9.3 | diff rendering — **broken**: its factory throws `Cannot find package '@earendil-works/pi-coding-agent'` on every start. Remove it or fix it upstream. |
 | `~/code/pi-curam-security/drivers/pi` | 0.1.0 | local, in development |
 | `opensec-pi-todo`, `opensec-pi-fff` | via `piBolt.packages` | todo panel, fuzzy find/grep |
-| `opensec-pi-subagents` | 0.20.12, via `piBolt.packages` | named subagents in separate sessions (`Agent`, background runs, `SubagentWorkflow`) |
+| `opensec-pi-subagents` | 0.24.2, via `piBolt.packages` | named subagents in separate sessions (`Agent`, background runs, `SubagentWorkflow`) |
 
 Built-ins (`builtin:mcp`, `llama.cpp`, `codemode`, `tool-search`, `usage`)
 cost ~0 ms and are left alone.
