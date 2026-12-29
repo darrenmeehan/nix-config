@@ -42,6 +42,16 @@ let
     proxmox = "192.168.99.11"; # Proxmox host vmbr0
   };
 
+  # Service aliases on the management host (all resolve to its IP). These are
+  # the names nginx terminates TLS for and step-ca/Grafana/Loki answer on.
+  mgmtServices = {
+    unifi = "192.168.99.10";
+    grafana = "192.168.99.10";
+    prometheus = "192.168.99.10";
+    loki = "192.168.99.10";
+    ca = "192.168.99.10";
+  };
+
   # DHCP clients that must keep a fixed address. `mac = null` means the MAC has
   # not been read off the bench yet: the entry is skipped, so Kea still starts
   # and the client just takes a pool lease. TODO: fill each MAC (runbook:
@@ -66,22 +76,20 @@ let
   # ── OPTIONAL internal DNS (hostnames for everything) ──────────────────
   # Flip `enable = true` once the static leases above are filled in (until
   # then a name can point at an address its host has not got). When on:
-  #   · Unbound authoritatively answers <name>.<domain> for every host below
-  #     (static local-data — there is NO automatic DHCP↔name sync).
-  #   · Kea tells DHCP clients to search <domain>, so bare `<name>` resolves.
+  #   · Unbound authoritatively answers <name>.home.arpa (A + PTR) for every
+  #     host below (static local-data; there is NO automatic DHCP↔name sync).
+  #   · Kea tells DHCP clients to search home.arpa, so bare `<name>` resolves.
   #   · Hosts not listed keep working via normal recursive DNS.
   # Known quirks (expect to work them out):
   #   · DHCP clients get dynamic IPs — give stable ones a Kea reservation
   #     (or static IP) or their name won't match a fixed address.
-  #   · `.lan` is common but non-standard; `home.arpa` is the RFC 8375
-  #     reserved name. Pick one, then use it for every host.
   #   · Kea's `domain-search` option data is best-effort per RFC 3397; if a
-  #     client ignores it, use the full `<name>.<domain>` form instead.
+  #     client ignores it, use the full `<name>.home.arpa` form instead.
   internalDns = {
     enable = false; # ✗ OFF by default — flip once the MACs are filled in
-    domain = "lan"; # or "home.arpa" — see quirks above
-    # "<name>" = "<ip>"   → answers <name>.<domain>
-    hosts = infraHosts // lib.mapAttrs (_: lease: lease.ip) staticLeases;
+    domain = "home.arpa"; # RFC 8375 reserved name — the canonical internal TLD
+    # "<name>" = "<ip>"   → answers <name>.home.arpa
+    hosts = infraHosts // mgmtServices // lib.mapAttrs (_: lease: lease.ip) staticLeases;
   };
 
   # DHCP options handed to every client (routers + DNS are mandatory; the
@@ -129,6 +137,12 @@ in
   # continues to drop unsolicited inbound traffic on the WAN interface.
   networking.firewall.enable = true;
   networking.firewall.trustedInterfaces = [ lan ];
+
+  # ── Time (numeric NTP) ───────────────────────────────────────────────────
+  # Numeric IPs only: systemd-timesyncd would otherwise resolve a pool
+  # hostname through Unbound, which needs correct time to validate DNSSEC —
+  # a cold-boot deadlock if the clock is wrong and DNS can't initialise.
+  networking.timeServers = [ "1.1.1.1" "1.0.0.1" "216.239.35.0" "216.239.35.4" ];
 
   # ── DHCP (Kea dhcp4) ─────────────────────────────────────────────────────
   services.kea.dhcp4 = {
@@ -178,12 +192,23 @@ in
     qname-minimisation = true;
     prefetch = true;
     aggressive-nsec = true;
+    # Firefox DoH canary: NXDOMAIN here keeps Firefox from silently switching
+    # to DNS-over-HTTPS and bypassing this resolver. Always on, not gated on
+    # internalDns (it protects *clients*, not the LAN names).
+    local-zone = [ ''"use-application-dns.net." always_nxdomain'' ];
   } // lib.optionalAttrs internalDns.enable {
     # Internal hostnames — authoritative static answers for <name>.<domain>.
-    local-zone = [ ''"${internalDns.domain}." static'' ];
+    local-zone = [
+      ''"use-application-dns.net." always_nxdomain''
+      ''"${internalDns.domain}." static''
+    ];
     local-data = map (n: ''"${n}.${internalDns.domain}. 3600 IN A ${internalDns.hosts.${n}}"'') (
       builtins.attrNames internalDns.hosts
     );
+    # Reverse lookups (192.168.99.x → <name>.home.arpa). Several names share an
+    # IP (mgmt + its service aliases), so the first in `hosts` wins the PTR.
+    local-data-ptr = lib.mapAttrsToList (n: ip: ''"${ip} ${n}.${internalDns.domain}."''
+    ) internalDns.hosts;
   };
 
   # ── Internal DNS — enable when ready ─────────────────────────────────────
