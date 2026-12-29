@@ -78,7 +78,7 @@ rec {
   # and are left to fail. Host-specific keys (e.g. `remoteControl`) are added by
   # the consumer.
   settings = {
-    defaultModel = "deepseek/deepseek-v4.1-flash-1017";
+    defaultModel = "deepseek/deepseek-v4.1-flash-1214";
     defaultProvider = "openrouter";
     defaultThinkingLevel = "high";
     hideThinkingBlock = true;
