@@ -279,6 +279,12 @@
       packages = [ nixpkgs.legacyPackages.x86_64-linux.d2 ];
     };
 
+    # QEMU integration test for the 192.168.99.0/24 design (run if KVM is
+    # available, else just evaluate):
+    #   nix build -L .#checks.x86_64-linux.network-integration
+    checks.x86_64-linux.network-integration =
+      nixpkgs.legacyPackages.x86_64-linux.callPackage ./tests/network-integration.nix { };
+
     # Host 1 (edge-router) build artifacts.
     #   nix build .#edge-router-iso        → bootable USB installer ISO
     packages.x86_64-linux = {
