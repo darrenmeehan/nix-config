@@ -125,7 +125,7 @@ rec {
   # into a read-only store file, so it fails with EACCES and repeats the next
   # session. Bump it when the extension's own migrations change this file.
   guardrails = {
-    version = "0.23.0";
+    version = "0.24.2";
     permissionGate.allowedPatterns = [
       {
         pattern = "^(?:rm|rmdir|unlink)\\s+(?:-[A-Za-z]+\\s+)*(?:/(?:tmp|var/tmp)/(?!\\S*\\.\\.)[^\\s;&|$()<>`'\"\\\\]*\\s*)+$";
