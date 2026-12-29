@@ -48,9 +48,9 @@ let
   # docs/runs/2026-12-29-pi-deco-parallel-build-cutover.md §5) and the
   # reservation appears with no other edit.
   staticLeases = {
-    media = { ip = "192.168.99.20"; mac = null; }; # TODO MAC (Proxmox virtio NIC)
-    rocinante = { ip = "192.168.99.21"; mac = null; }; # TODO MAC (Proxmox virtio NIC)
-    app-node = { ip = "192.168.99.22"; mac = null; }; # TODO MAC (Proxmox virtio NIC)
+    media = { ip = "192.168.99.20"; mac = null; }; # TODO MAC — net0 is all-zeros, Proxmox generates it
+    dev-1 = { ip = "192.168.99.21"; mac = "02:00:00:00:00:03"; }; # from hosts/dev-1/proxmox.nix net0 — verify `qm config`
+    app-node = { ip = "192.168.99.22"; mac = "02:00:00:00:00:02"; }; # from hosts/app-node/proxmox.nix net0 — verify `qm config`
     ap-1 = { ip = "192.168.99.30"; mac = null; }; # TODO MAC (printed on the AP)
     ap-2 = { ip = "192.168.99.31"; mac = null; }; # TODO MAC (printed on the AP)
     ap-3 = { ip = "192.168.99.32"; mac = null; }; # TODO MAC (printed on the AP)

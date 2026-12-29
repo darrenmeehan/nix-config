@@ -105,7 +105,7 @@ in
     # lingering the phone service dies with the connection — the exact failure
     # that makes remote control look broken.
     linger = true;
-    # Bootstrap hash, same one hosts/rocinante ships. Change it on the VM with
+    # Bootstrap hash, same one every local VM ships. Change it on the VM with
     # `passwd` after first login (it is in git).
     initialHashedPassword = "$y$j9T$Ua3zZctnVLe2shI6PbePh0$PGsx86ZGX/x8yu6lg4fWeB6VKL1LaL2qEyh89q4imeA";
     openssh.authorizedKeys.keys = [

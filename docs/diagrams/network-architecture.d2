@@ -71,7 +71,7 @@ mgmt: "Management Plane — mgmt (ThinkStation, 192.168.99.10)" {
 proxmox: "Compute — Proxmox host · 192.168.99.11 (vmbr0)" {
   direction: right
   media: "media\n192.168.99.20"
-  rocinante: "rocinante\n192.168.99.21"
+  dev_1: "dev-1\n192.168.99.21"
   app_node: "app-node\n192.168.99.22"
 }
 
@@ -99,7 +99,6 @@ aps.ap3 -> clients: "Wi-Fi"
 
 # Logical management flows (no extra cabling)
 mgmt.prometheus -> edge_router.exporter: "scrape :9100" { class: flow }
-mgmt.prometheus -> mgmt.unifi: "" { class: flow }
 aps.ap1 -> mgmt.unifi: "inform :8080 / discovery 10001/udp" { class: flow }
 clients -> edge_router.kea: "DHCP 67/udp" { class: flow }
 clients -> edge_router.unbound: "DNS 53/udp+tcp" { class: flow }

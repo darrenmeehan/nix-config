@@ -55,6 +55,10 @@ the house keeps using the Deco.
 3. Set the switch's own address to **`192.168.99.2/24`**, gateway
    `192.168.99.1`, and give it a name (`core-switch`). Leave VLAN 1 as the only
    VLAN for now: this design is one flat segment.
+
+   > After saving `.2` you lose the switch from `192.168.0.1` — you will not
+   > reach it again until either the router is up on `192.168.99.0/24`, or you
+   > put the laptop on a static `192.168.99.x` address.
 4. Put the laptop back on DHCP and cable the lab:
 
    | Switch port | Cable to |
@@ -130,21 +134,23 @@ curl -I http://example.com    # NAT + the Deco's NAT both work
 ### 5. Fill in the static leases (MAC discovery)
 
 The `staticLeases` table in `hosts/edge-router/default.nix` ships with
-`mac = null`; `null` entries are skipped so Kea starts happily. Discover each
-MAC and fill it in:
+`mac = null` for hosts whose MAC is not yet known (null entries are skipped, so
+Kea starts happily). `app-node` and `dev-1` already carry their MACs — they are
+declared in `hosts/*/proxmox.nix` `net0` — but confirm them on the live VMs
+before counting on the reservation:
 
 | Name | Planned IP | MAC source |
 | --- | --- | --- |
-| `media` | `192.168.99.20` | Proxmox: `qm config <vmid>` → `net0: virtio=<MAC>,…` |
-| `rocinante` | `192.168.99.21` | same |
-| `app-node` | `192.168.99.22` | same |
+| `media` | `192.168.99.20` | Proxmox: `qm config <vmid>` → `net0` (image ships all-zeros, so PVE generated it) |
+| `dev-1` | `192.168.99.21` | `hosts/dev-1/proxmox.nix` → `net0 = …02:00:00:00:00:03`; confirm with `qm config` |
+| `app-node` | `192.168.99.22` | `hosts/app-node/proxmox.nix` → `net0 = …02:00:00:00:00:02`; confirm with `qm config` |
 | `ap-1` | `192.168.99.30` | label on the AP underside |
 | `ap-2` | `192.168.99.31` | label on the AP underside |
 | `ap-3` | `192.168.99.32` | label on the AP underside |
 
 Then flip `internalDns.enable = true` in the same file (it makes Unbound
 answer `router.lan`, `switch.lan`, `mgmt.lan`, `proxmox.lan`, `media.lan`,
-`rocinante.lan`, `app-node.lan`, `ap-1.lan`…`ap-3.lan`) and rebuild:
+`dev-1.lan`, `app-node.lan`, `ap-1.lan`…`ap-3.lan`) and rebuild:
 
 ```sh
 nixos-rebuild switch --flake /root/nix-config#edge-router
@@ -157,7 +163,9 @@ Boot any NixOS installer (the `edge-router-iso` builder is a generic installer
 image — only the flake attribute differs). Find the ThinkStation's NIC
 (`ip link`), set it in `hosts/mgmt/default.nix`, then install the same way as
 the router, with `#mgmt`. It pins `192.168.99.10`, gateway + DNS `192.168.99.1`.
-Plug it into switch **P6**.
+Plug it into switch **P6**. The installer needs the router up to fetch:
+its stock DHCP takes a temporary pool lease during install, then the box boots
+onto the static `.10` — so do this **after** step 4, never before.
 
 ```sh
 nixos-install --flake /root/nix-config#mgmt --no-root-passwd
@@ -183,11 +191,11 @@ journalctl -u grafana-secret -b | grep "Grafana admin password"
 
 1. On Proxmox, set `vmbr0` to static **`192.168.99.11/24`**, gateway
    `192.168.99.1`, DNS `192.168.99.1` (`/etc/network/interfaces`).
-2. Re-address `media`, `rocinante`, `app-node` if they were pinned; with
+2. Re-address `media`, `dev-1`, `app-node` if they were pinned; with
    NetworkManager they just take their Kea reservations after a reboot. Wait
    for `kea-dhcp4` to hand out `.20-.22` (or renew with `nmcli con up`).
 3. Rebuild each VM with its existing flake attribute:
-   `nixos-rebuild switch --flake /root/nix-config#<media|rocinante|app-node>`.
+   `nixos-rebuild switch --flake /root/nix-config#<media|dev-1|app-node>`.
    `app-node`'s fail2ban allow-list already trusts `192.168.99.0/24`.
 
 ### 9. Stage 1 acceptance check
@@ -229,6 +237,8 @@ Do this when the lab has been stable for a while and you are at the rack.
      `internalDns.enable = true`).
    - `hosts/dev-1/README.md` has `192.168.68.<ip>` examples; update when you
      next edit that file.
+   - `docs/architecture.md` still shows the old `192.168.68.x` / `192.168.1.x`
+     addresses — update those too.
    - Delete the Deco from anything that referenced it.
 
 ### Rollback
@@ -245,6 +255,7 @@ P1, plug it back into the Deco WAN, power the Deco back up. The house returns to
 | `edge-router` `wan` interface name (P1) | `hosts/edge-router/default.nix` `let` block | `ip link` + `ethtool -p <iface> 5` (step 3) |
 | `edge-router` `lanPorts` (P2, P4 interface names) | same | same |
 | `mgmt` NIC name | `hosts/mgmt/default.nix` → `networking.interfaces.enp3s0` | `ip link` on the ThinkStation |
-| MAC of `media`, `rocinante`, `app-node` | `staticLeases.*.mac` | `qm config <vmid>` on Proxmox |
+| MAC of `media` | `staticLeases.media.mac` | `qm config <vmid>` on Proxmox (image net0 is all-zeros) |
+| MAC of `dev-1`, `app-node` (pre-filled, confirm) | `staticLeases.*.mac` | `qm config <vmid>` on Proxmox |
 | MAC of `ap-1`, `ap-2`, `ap-3` | `staticLeases.ap-*.mac` | the label on each AP |
 | Proxmox `vmbr0` NIC name | `/etc/network/interfaces` on the PVE host | `ip -br link` |

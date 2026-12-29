@@ -18,7 +18,7 @@ All media services run as a single system user `media` and share
 
 ## Deploy to Proxmox (VMA image)
 
-Same flow as `app-node`/`media`/`rocinante` (repo README → "New Proxmox VM
+Same flow as `app-node` / `media` / `dev-1` (repo README → "New Proxmox VM
 setup"):
 
 ```sh

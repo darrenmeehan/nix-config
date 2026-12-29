@@ -41,7 +41,7 @@ cutover is a single cable move — see the runbook
    ┌────▼─────────────────────┐   ┌────────▼───────────────────┐
    │ MANAGEMENT — mgmt        │   │ COMPUTE — Proxmox host     │
    │ ThinkStation · .10       │   │ .11 (vmbr0)                │
-   │ UniFi · Prometheus ·     │   │  media .20 · rocinante .21 │
+   │ UniFi · Prometheus ·     │   │  media .20 · dev-1 .21    │
    │ Grafana                  │   │  app-node .22              │
    └──────────────────────────┘   └────────────────────────────┘
 ```
@@ -63,7 +63,7 @@ cutover is a single cable move — see the runbook
 | Core switch | TP-Link TL-SG108PE | L2 core, PoE+ for the APs | `192.168.99.2` | Easy Smart managed (VLAN-ready, web UI). P1-P4 PoE+ 802.3af/at, P5-P8 GbE. |
 | Management host | ThinkStation | UniFi + Prometheus + Grafana | `192.168.99.10` | static, switch port 6 |
 | Proxmox host | (existing PVE box) | VM host, `vmbr0` | `192.168.99.11` | static, switch port 7 |
-| Proxmox VMs | — | `media`, `rocinante`, `app-node` | `192.168.99.20-22` | Kea reservations (static leases) + internal DNS |
+| Proxmox VMs | — | `media`, `dev-1`, `app-node` | `192.168.99.20-22` | Kea reservations (static leases) + internal DNS |
 | Access points | 3× Ubiquiti UniFi AP AC Pro | Wi-Fi | `192.168.99.30-32` | switch ports 1-3, PoE+ (~9 W each), adopted fresh by `mgmt` |
 | Spare (shelf) | TP-Link TL-SG1005P | unmanaged PoE+ | — | not in the active topology |
 | **Excluded** | TP-Link TL-RP108GE | Reverse Passive PoE switch | — | **Keep out of the core rack.** It cannot be powered by 802.3af/at and it puts unnegotiated voltage on port 8 — it can damage gear. |
@@ -103,7 +103,7 @@ cutover is a single cable move — see the runbook
 | `192.168.99.2` | TL-SG108PE management | static (switch web UI) |
 | `192.168.99.10` | `mgmt` | static (config) |
 | `192.168.99.11` | Proxmox host `vmbr0` | static (Proxmox) |
-| `192.168.99.20-29` | Proxmox VMs — `.20` media, `.21` rocinante, `.22` app-node | Kea reservation (MAC still TODO, see below) |
+| `192.168.99.20-29` | Proxmox VMs — `.20` media, `.21` dev-1, `.22` app-node | Kea reservation (`dev-1`/`app-node` MACs from `proxmox.nix`; `media` MAC still TODO) |
 | `192.168.99.30-32` | `ap-1`…`ap-3` | Kea reservation (MAC still TODO) |
 | `192.168.99.50-200` | dynamic pool (phones, laptops, TVs) | Kea |
 
@@ -113,7 +113,7 @@ MAC means "not read off the bench yet", so the reservation is skipped and Kea
 still starts. Fill in the MAC and the reservation appears with no other edit.
 `internalDns.enable` stays `false` for the same reason — flip it once the MACs
 are in, and `router.lan`, `switch.lan`, `mgmt.lan`, `proxmox.lan`,
-`media.lan`, `rocinante.lan`, `app-node.lan`, `ap-1.lan`…`ap-3.lan` resolve.
+`media.lan`, `dev-1.lan`, `app-node.lan`, `ap-1.lan`…`ap-3.lan` resolve.
 
 ## How they talk
 

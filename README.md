@@ -7,12 +7,10 @@ NixOS and Home-Manager configuration for the machines I run:
 | `edge-router` | CWT N18 Mini PC — Data Plane (NAT/DHCP/DNS) | `hosts/edge-router` |
 | `mgmt` | ThinkStation — Management Plane (UniFi/Prometheus/Grafana) | `hosts/mgmt` |
 | `media` | Proxmox VM — Jellyfin + *arr stack + Tailscale | `hosts/media` |
-| `rocinante` | Proxmox VM | `hosts/rocinante` |
-| `app-node` | k3s cluster VM (curam-fitness app) | `hosts/app-node` + `manifests/` |
+| `app-node` | Proxmox VM — k3s cluster VM (curam-fitness app) | `hosts/app-node` + `manifests/` |
 | `dev-1` | Proxmox VM — pi sessions that outlive the laptop; rust/npm/fly/docker dev box | `hosts/dev-1` |
 | `mac@personal` | Home-Manager (standalone) | `home/` |
 | `drn@dev` | Home-Manager (standalone) | `home/` |
-| `rocinante` | Home-Manager (standalone) | `home/` |
 | `darrenmeehan@fedora` | This laptop (Home-Manager, standalone, non-NixOS) | `home/` |
 
 The k3s cluster config was folded in from the old `home-k8s` repo; everything
@@ -125,7 +123,7 @@ and this flake's `proxmox-image.nix` wiring (see `hosts/*/proxmox.nix`).
 1. Create a new configuration for the machine
 1. Ensure to change the user password hash
 1. Generate the machine image using the host's `system.build.VMA` output
-   (media, rocinante and app-node all ship one):
+   (media, dev-1 and app-node all ship one):
 
     ```shell
     nix build .#nixosConfigurations.<host>.config.system.build.VMA

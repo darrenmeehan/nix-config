@@ -11,7 +11,7 @@
   system.stateVersion = "26.05";
   networking.hostName = "app-node";
   # DHCP on all interfaces (incl. the virtio NIC) — matches hosts/media,
-  # hosts/rocinante. Without this the fresh VM boots with no IP.
+  # hosts/dev-1. Without this the fresh VM boots with no IP.
   networking.networkmanager.enable = true;
 
   # This box uses NetworkManager, not networkd — the default networkd wait-online

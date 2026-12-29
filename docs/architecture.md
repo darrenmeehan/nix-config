@@ -181,7 +181,7 @@ auth needed.
 
 ## 3b. Proxmox image builds
 
-Each NixOS host wired for image builds (`hosts/{media,rocinante,app-node}`
+Each NixOS host wired for image builds (`hosts/{media,dev-1,app-node}`
 import `proxmox-image.nix` and carry a `proxmox.nix`) exposes
 `system.build.VMA`, which produces a Proxmox backup archive:
 
@@ -211,8 +211,8 @@ flowchart LR
     end
 
     subgraph "Home LAN"
-        C[Proxmox node<br/>192.168.1.x]
-        D[VM: app-node<br/>192.168.68.133]
+        C[Proxmox node<br/>192.168.99.11]
+        D[VM: app-node<br/>192.168.99.22]
     end
 
     subgraph "VM Processes"

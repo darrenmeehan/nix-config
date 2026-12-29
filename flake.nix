@@ -56,37 +56,6 @@
           }
         ];
       };
-      # FIXME I'm not sure how to allow image creation, along with follow up configuration changes
-      rocinante = nixpkgs.lib.nixosSystem {
-        system = "x86_64-linux";
-        modules = [
-          ./hosts/rocinante
-          ./hosts/nix-ld.nix
-          "${nixpkgs}/nixos/modules/virtualisation/proxmox-image.nix"
-          ./hosts/rocinante/proxmox.nix
-          #   ./home/home.nix
-          home-manager.nixosModules.home-manager
-          {
-            home-manager = {
-              useGlobalPkgs = true;
-              useUserPackages = true;
-              users.drn = {
-                home.homeDirectory = "/home/drn";
-                home = {
-                  username = "drn";
-                  stateVersion = "24.05";
-                };
-              };
-            };
-          }
-        ];
-        specialArgs = {
-          # pkgs = pkgs;
-          diskSize = 128 * 1024;
-          bootSize = 512;
-          memorySize = 1024 * 8;
-        };
-      };
       # Application-agnostic single-node k3s platform (first app: fitness).
       # See hosts/app-node/README.md.
       app-node = nixpkgs.lib.nixosSystem {
@@ -206,26 +175,6 @@
         # extraSpecialArgs = { inherit nix-colors; };
       };
       "drn@dev" = home-manager.lib.homeManagerConfiguration {
-        pkgs = nixpkgs.legacyPackages.x86_64-linux.extend (final: prev: {
-          pi-bolt = final.callPackage ./pkgs/pi-bolt/package.nix { };
-          pi-extensions = final.callPackage ./pkgs/pi-extensions/default.nix { };
-          # Local checkouts pinned by rev, built lazily — see pkgs/curam. Not
-          # flake inputs: nix fetches those for every output of the flake, so
-          # hosts without the checkouts could not evaluate any configuration.
-          curam-membrane = final.callPackage ./pkgs/curam/engine.nix {
-            rustPlatform = inputs.nixpkgs-curam.legacyPackages.x86_64-linux.rustPlatform;
-          };
-          curam-membrane-driver = final.callPackage ./pkgs/curam/driver.nix { };
-        });
-        modules = [
-          ./home/home.nix
-          {
-            home.username = "drn";
-            home.homeDirectory = "/home/drn";
-          }
-        ];
-      };
-      "rocinante" = home-manager.lib.homeManagerConfiguration {
         pkgs = nixpkgs.legacyPackages.x86_64-linux.extend (final: prev: {
           pi-bolt = final.callPackage ./pkgs/pi-bolt/package.nix { };
           pi-extensions = final.callPackage ./pkgs/pi-extensions/default.nix { };
