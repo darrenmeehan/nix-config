@@ -61,10 +61,11 @@ LAN-read only (Grafana talks to it over loopback `localhost:9090`).
 ## Ethernet cabling
 
 ```
-edge-router LAN (enp2s0) ──> switch ──> ThinkStation (enp3s0, 192.168.99.10)
+edge-router P2 ──> TL-SG108PE P5 ··· P6 ──> ThinkStation (192.168.99.10)
 ```
 
-Just plug the ThinkStation into the **LAN-side** switch. The router's Kea DHCP
+Plug the ThinkStation into **port 6** of the core switch (TL-SG108PE, itself
+`192.168.99.2`). The router's Kea DHCP
 would assign it `192.168.99.x` automatically, but the config pins the static
 `.10` — keep `.10` unused by DHCP (.50-.200 pool is below/above it, so no
 clash).

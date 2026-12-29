@@ -319,6 +319,12 @@
     # Formatter Configuration
     formatter.x86_64-linux = nixpkgs.legacyPackages.x86_64-linux.nixpkgs-fmt;
 
+    # Repo tooling that does not belong in the global profile: `nix develop -c d2`
+    # renders docs/diagrams/*.d2 (see scripts/render-diagrams.sh).
+    devShells.x86_64-linux.default = nixpkgs.legacyPackages.x86_64-linux.mkShell {
+      packages = [ nixpkgs.legacyPackages.x86_64-linux.d2 ];
+    };
+
     # Host 1 (edge-router) build artifacts.
     #   nix build .#edge-router-iso        → bootable USB installer ISO
     packages.x86_64-linux = {

@@ -17,14 +17,16 @@ block at the top of `hosts/edge-router/default.nix`):
 
 | Port | Interface (placeholder) | Role | Config |
 | --- | --- | --- | --- |
-| **P1** | `enp1s0` (WAN) | ISP/office uplink | DHCP client (Phase 1 staging) |
-| **P2** | `enp2s0` → `br0` (LAN) | mgmt host | bridged, static `192.168.99.1/24` |
-| **P4** | `enp4s0` → `br0` (LAN) | first AP | bridged (same LAN as P2) |
+| **P1** | `enp1s0` (WAN) | ISP modem uplink (a Deco LAN port during the parallel bench) | DHCP client |
+| **P2** | `enp2s0` → `br0` (LAN) | single uplink to the TL-SG108PE (switch port 5) | bridged, static `192.168.99.1/24` |
+| **P4** | `enp4s0` → `br0` (LAN) | direct admin / crash-cart port | bridged (same LAN as P2) |
 | COM | serial console (DB9, not ethernet) | out-of-band | (see §Headless / serial) |
 
-**P2 + P4 are bridged into `br0`** — any LAN port behaves like a switch port
-on `192.168.99.0/24`; all LAN services (Kea, Unbound, NAT, firewall) key off
-the bridge.
+**P2 + P4 are bridged into `br0`** — all LAN services (Kea, Unbound, NAT,
+firewall) key off the bridge.
+
+> **L2 loop:** P2 and P4 are both in `br0`. **Never** cable both into the
+> switch — that is a bridging loop. P4 stays unplugged except for a crash cart.
 
 ### Finding the real interface names (first boot)
 
@@ -151,17 +153,20 @@ reboot and hit **F11 earlier**. Slow-pressers: use **Del** → **Boot override**
 ## Ethernet cabling
 
 ```
-ISP/office network ──(P1/WAN)──> [ edge-router ] ──(P2/LAN)──> mgmt (192.168.99.10)
-                                        └──────(P4/LAN)──> UniFi AP (adopt via mgmt)
+ISP modem ──(P1/WAN)──> [ edge-router ] ──(P2/LAN)──> TL-SG108PE P5
+                                                        │
+              P1-P3 PoE+ → 3× AP AC Pro   P6 → mgmt    P7 → Proxmox
 ```
 
-- **P1 (WAN)** connects to whatever is upstream — the ISP modem in place, or
-  your existing router/office network when testing (the WAN is a DHCP client,
-  so it works with either). For the final cutover put the ISP modem in bridge
-  mode/disable its DHCP so the router is the only DHCP/DNS/NAT authority.
-- **P2 (LAN, mgmt)** and **P4 (LAN, first AP)** are one bridged segment — any
-  LAN client works on either port, no switch required until you add more.
-- For a first bring-up without mgmt, plug your laptop into P2 or P4 and set a
+- **P2 is the only switch link.** P4 is the crash-cart port and stays
+  unplugged: P2 + P4 are both in `br0`, so cabling both to the switch is a
+  layer-2 loop.
+- **P1 (WAN)** is a DHCP client: it takes a lease from the ISP modem in place,
+  or from a **Deco LAN port** while the lab runs in parallel (double NAT). For
+  the final cutover put the ISP modem in bridge mode/disable its DHCP so the
+  router is the only DHCP/DNS/NAT authority — see
+  [docs/runs/2026-12-29-pi-deco-parallel-build-cutover.md](../../docs/runs/2026-12-29-pi-deco-parallel-build-cutover.md).
+- For a first bring-up without a switch, plug your laptop into P4 and set a
   static `192.168.99.50/24` (Kea hands out `.50-.200`; `.1` is the router).
 
 ## Optional: internal hostnames for everything (internal DNS)

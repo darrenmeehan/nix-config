@@ -9,11 +9,14 @@
 #
 # Interface mapping (*** ADJUST TO YOUR HARDWARE *** — run `ip link` on the
 # box after boot):
-#   wan = enp1s0   the RJ45 port your ISP modem/router plugs into
-#   lan = enp2s0   the RJ45 port your LAN switch / management host plugs into
+#   wan = enp1s0   the RJ45 port your ISP modem plugs into
+#   lan = br0      the bridge (P2 + P4) everything behind the router sits on
 # Port mapping (physical → interface) on this board:
-#   P1 = WAN (upstream modem/office network)   → DHCP client
-#   P2 = mgmt host, P4 = first AP             → both LAN, bridged into br0
+#   P1 = WAN (ISP modem; during the parallel bench: a TP-Link Deco LAN port)
+#   P2 = single uplink to the core switch (TL-SG108PE port 5)
+#   P4 = direct admin / crash-cart port, NOT a second switch uplink
+# P2 and P4 are both members of br0, so wiring BOTH to the switch makes a
+# layer-2 loop: NEVER plug P2 and P4 into the switch at the same time.
 # Interface NAMES below are PLACEHOLDERS. Find the real ones with `ip link`
 # + `ethtool -p <iface> 5` at first boot (§Network state in README.md), then
 # set wan + lanPorts. Only those two values change.
@@ -22,15 +25,47 @@
 { lib, pkgs, ... }:
 
 let
-  wan = "enp1s0"; # P1 — WAN, ISP/office uplink (DHCP client, Phase 1 staging)
-  lan = "br0"; # LAN bridge — carries P2 (mgmt) + P4 (first AP)
+  wan = "enp1s0"; # P1 — WAN, ISP uplink (DHCP client; Deco LAN during the bench)
+  lan = "br0"; # LAN bridge — carries P2 (switch uplink) + P4 (crash-cart port)
   # Physical LAN ports on this box. *** PLACEHOLDERS *** — see README §Network state.
-  lanPorts = [ "enp2s0" "enp4s0" ]; # P2 = mgmt, P4 = AP
+  lanPorts = [ "enp2s0" "enp4s0" ]; # P2 = core switch, P4 = crash-cart
   gw = "192.168.99.1"; # the router's own LAN address
   lanNet = "192.168.99.0/24";
 
+  # ── Address plan ──────────────────────────────────────────────────────
+  # Static on the device itself: nothing below is handed out by DHCP.
+  infraHosts = {
+    router = gw;
+    "edge-router" = gw; # same box, the name the docs and diagrams use
+    switch = "192.168.99.2"; # TL-SG108PE (web UI, static)
+    mgmt = "192.168.99.10"; # ThinkStation
+    proxmox = "192.168.99.11"; # Proxmox host vmbr0
+  };
+
+  # DHCP clients that must keep a fixed address. `mac = null` means the MAC has
+  # not been read off the bench yet: the entry is skipped, so Kea still starts
+  # and the client just takes a pool lease. TODO: fill each MAC (runbook:
+  # docs/runs/2026-12-29-pi-deco-parallel-build-cutover.md §5) and the
+  # reservation appears with no other edit.
+  staticLeases = {
+    media = { ip = "192.168.99.20"; mac = null; }; # TODO MAC (Proxmox virtio NIC)
+    rocinante = { ip = "192.168.99.21"; mac = null; }; # TODO MAC (Proxmox virtio NIC)
+    app-node = { ip = "192.168.99.22"; mac = null; }; # TODO MAC (Proxmox virtio NIC)
+    ap-1 = { ip = "192.168.99.30"; mac = null; }; # TODO MAC (printed on the AP)
+    ap-2 = { ip = "192.168.99.31"; mac = null; }; # TODO MAC (printed on the AP)
+    ap-3 = { ip = "192.168.99.32"; mac = null; }; # TODO MAC (printed on the AP)
+  };
+
+  # Kea reservations — only the leases whose MAC we actually know.
+  reservations = lib.mapAttrsToList (name: lease: {
+    hw-address = lease.mac;
+    ip-address = lease.ip;
+    hostname = name;
+  }) (lib.filterAttrs (_: lease: lease.mac != null) staticLeases);
+
   # ── OPTIONAL internal DNS (hostnames for everything) ──────────────────
-  # Flip `enable = true` when you're ready to iterate on the quirks. When on:
+  # Flip `enable = true` once the static leases above are filled in (until
+  # then a name can point at an address its host has not got). When on:
   #   · Unbound authoritatively answers <name>.<domain> for every host below
   #     (static local-data — there is NO automatic DHCP↔name sync).
   #   · Kea tells DHCP clients to search <domain>, so bare `<name>` resolves.
@@ -43,16 +78,10 @@ let
   #   · Kea's `domain-search` option data is best-effort per RFC 3397; if a
   #     client ignores it, use the full `<name>.<domain>` form instead.
   internalDns = {
-    enable = false; # ✗ OFF by default
+    enable = false; # ✗ OFF by default — flip once the MACs are filled in
     domain = "lan"; # or "home.arpa" — see quirks above
-    hosts = {
-      # "<name>" = "<ip>"   → answers <name>.<domain>
-      router = gw;
-      mgmt = "192.168.99.10";
-      media = "192.168.99.20"; # example — set to the media VM's real IP
-      # fitness = "192.168.99.x";
-      # <add your own>
-    };
+    # "<name>" = "<ip>"   → answers <name>.<domain>
+    hosts = infraHosts // lib.mapAttrs (_: lease: lease.ip) staticLeases;
   };
 
   # DHCP options handed to every client (routers + DNS are mandatory; the
@@ -77,7 +106,7 @@ in
   # Kea/Unbound over interface ownership).
   networking.useDHCP = false; # take control
   networking.interfaces.${wan}.useDHCP = true; # WAN: DHCP client
-  # LAN: bridge the two LAN ports (P2 mgmt, P4 AP) into one segment.
+  # LAN: bridge the two LAN ports (P2 switch uplink, P4 crash cart) into one segment.
   networking.bridges.${lan}.interfaces = lanPorts;
   networking.interfaces.${lan} = {
     useDHCP = false;
@@ -116,12 +145,13 @@ in
       authoritative = true;
       valid-lifetime = 86400;
       subnet4 = [
-        {
+        ({
           id = 1;
           subnet = lanNet;
           pools = [{ pool = "192.168.99.50 - 192.168.99.200"; }];
           option-data = dhcpOptions;
         }
+        // lib.optionalAttrs (reservations != [ ]) { inherit reservations; })
       ];
       loggers = [
         {
