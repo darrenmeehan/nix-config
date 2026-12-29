@@ -130,19 +130,6 @@ stdenv.mkDerivation (finalAttrs: {
     substituteInPlace packages/coding-agent/src/core/extensions/loader.ts \
       --replace-fail 'path.join(getAgentDir(), "cache", "jiti")' \
       'path.join(getAgentDir(), "cache", "jiti", "${version}")'
-
-    # Pi's loader still resolves the older name for its own typebox, but the
-    # manifest build maps only the paths listed here, so a compiled-in
-    # extension that uses it would need a second copy installed instead.
-    python3 - <<'PY'
-    import json
-    with open("tsconfig.json") as handle:
-        config = json.load(handle)
-    config["compilerOptions"]["paths"]["@sinclair/typebox"] = ["./node_modules/typebox"]
-    with open("tsconfig.json", "w") as handle:
-        json.dump(config, handle, indent="\t")
-        handle.write("\n")
-    PY
   '';
 
   buildPhase = ''
