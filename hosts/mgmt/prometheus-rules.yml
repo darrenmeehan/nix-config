@@ -1,0 +1,43 @@
+# Prometheus alert rules for the home lab. Basic, catch-the-obvious rules only.
+groups:
+  - name: network
+    rules:
+      - alert: ProbeDown
+        expr: probe_success == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Synthetic probe failing: {{ $labels.instance }} ({{ $labels.module }})"
+
+      - alert: DnssecValidationFailing
+        expr: probe_success{module="dnssec_fail"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "DNSSEC negative probe no longer returning SERVFAIL — resolver may be misconfigured"
+
+      - alert: KeaPoolExhausted
+        expr: kea_dhcp4_subnet4_pool_util > 0.8
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kea DHCP pool utilisation above 80%"
+
+      - alert: CertExpiringSoon
+        expr: probe_ssl_earliest_cert_expiry - time() < (probe_ssl_earliest_cert_expiry{job="blackbox"} * 0 + 86400 * 30)
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "TLS cert expiring within 30 days: {{ $labels.instance }}"
+
+      - alert: ApOffline
+        expr: up{job="unpoller"} == 0 and uap_device_reported == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "UniFi AP reported offline"

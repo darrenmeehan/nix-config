@@ -12,6 +12,20 @@
 
 let
   gw = "192.168.99.1";
+
+  # A blackbox exporter scrape job: /probe?module=…&target=…, with the target
+  # rewritten into the address of the local blackbox exporter (:9115).
+  blackboxProbe = module: targets: {
+    job_name = "blackbox-${module}";
+    metrics_path = "/probe";
+    params = { module = [ module ]; };
+    static_configs = [{ inherit targets; }];
+    relabel_configs = [
+      { source_labels = [ "__address__" ]; target_label = "__param_target"; }
+      { source_labels = [ "__param_target" ]; target_label = "instance"; }
+      { target_label = "__address__"; replacement = "127.0.0.1:9115"; }
+    ];
+  };
 in
 {
   imports = [
@@ -147,18 +161,48 @@ in
     exporters = {
       node = {
         enable = true;                      # scrape ourselves
-        enabledCollectors = [ "systemd" ];
+        listenAddress = "0.0.0.0";
+        enabledCollectors = [ "systemd" "textfile" ];
+        extraFlags = [ "--collector.textfile.directory=/var/lib/node_exporter/textfile_collector" ];
       };
     };
+    ruleFiles = [ ./prometheus-rules.yml ];
     scrapeConfigs = [
       {
         job_name = "management";
-        static_configs = [{ targets = [ "192.168.99.10:9100" ]; }];
+        static_configs = [{ targets = [ "127.0.0.1:9100" ]; }];
       }
       {
-        job_name = "edge-router";
-        static_configs = [{ targets = [ "${gw}:9100" ]; }];   # Host 1
+        job_name = "edge-router-node";
+        static_configs = [{ targets = [ "${gw}:9100" ]; }];
       }
+      {
+        job_name = "edge-router-unbound";
+        static_configs = [{ targets = [ "${gw}:9167" ]; }];
+      }
+      {
+        job_name = "edge-router-kea";
+        static_configs = [{ targets = [ "${gw}:9547" ]; }];
+      }
+      {
+        job_name = "unpoller";
+        static_configs = [{ targets = [ "127.0.0.1:9130" ]; }];
+      }
+      (blackboxProbe "icmp" [
+        "192.168.99.1"
+        "192.168.99.2"
+        "192.168.99.30"
+        "192.168.99.31"
+        "192.168.99.32"
+        "1.1.1.1"
+      ])
+      (blackboxProbe "dns_mgmt" [ "192.168.99.1" ])
+      (blackboxProbe "dns_cloudflare" [ "192.168.99.1" ])
+      (blackboxProbe "dnssec_fail" [ "192.168.99.1" ])
+      (blackboxProbe "https_home_arpa" [
+        "https://unifi.home.arpa"
+        "https://grafana.home.arpa"
+      ])
     ];
   };
 
@@ -191,7 +235,129 @@ in
           url = "http://localhost:9090";
           isDefault = true;
         }
+        {
+          name = "Loki";
+          type = "loki";
+          access = "proxy";
+          url = "http://localhost:3100";
+        }
       ];
+    };
+  };
+
+  # ── Blackbox + UniFi Poller exporters ─────────────────────────────────────
+  services.prometheus.exporters.blackbox = {
+    enable = true;
+    listenAddress = "127.0.0.1";
+    configFile = ./blackbox.yml;
+  };
+  services.prometheus.exporters.unpoller = {
+    enable = true;
+    listenAddress = "127.0.0.1";
+    controllers = [{
+      user = "unpoller";
+      # Runtime secret, NOT a store path (kept as an absolute string).
+      # shortcut: unpoller still has to trust UniFi's self-signed 8443 cert, or
+      # skip verification — verify at bench time, see the runbook.
+      pass = "/var/lib/secrets/unpoller/unifi-password";
+      url = "https://127.0.0.1:8443";
+      sites = [ "default" ];
+    }];
+  };
+
+  # ── Loki (single-node TSDB, native OTLP ingest on :3100) ─────────────────
+  services.loki = {
+    enable = true;
+    configuration = {
+      auth_enabled = false;
+      server = {
+        http_listen_address = "0.0.0.0"; # LAN OTLP ingest + loopback nginx
+        http_listen_port = 3100;
+        grpc_listen_port = 9096;
+      };
+      common = {
+        path_prefix = "/var/lib/loki";
+        replication_factor = 1;
+        ring.instance_addr = "127.0.0.1";
+      };
+      schema_config.configs = [{
+        from = "2026-01-01";
+        store = "tsdb";
+        object_store = "filesystem";
+        schema = "v13";
+        index = {
+          prefix = "index_";
+          period = "24h";
+        };
+      }];
+      storage_config.filesystem.directory = "/var/lib/loki/chunks";
+      limits_config = {
+        allow_structured_metadata = true; # required for OTLP resource attrs
+        retention_period = "744h";
+      };
+    };
+  };
+
+  # ── OTel collector (step-ca/unifi/nginx journald → local Loki) ────────────
+  services.opentelemetry-collector = {
+    enable = true;
+    package = pkgs.opentelemetry-collector-contrib;
+    validateConfigFile = true;
+    settings = {
+      receivers.journald.units = [ "step-ca" "unifi" "nginx" ];
+      extensions.file_storage.directory = "/var/lib/otelcol";
+      processors.resourcedetection = {
+        detectors = [ "system" ];
+        system.hostname_sources = [ "os" ];
+      };
+      exporters.otlphttp = {
+        endpoint = "http://127.0.0.1:3100/otlp";
+        tls.insecure = true;
+      };
+      service = {
+        extensions = [ "file_storage" ];
+        pipelines.logs = {
+          receivers = [ "journald" ];
+          processors = [ "resourcedetection" ];
+          exporters = [ "otlphttp" ];
+        };
+      };
+    };
+  };
+
+  # ── Active DHCP probe (writes node_exporter textfile metric) ──────────────
+  systemd.services.netlab-dhcp-probe = {
+    description = "Active DHCP probe → node_exporter textfile collector";
+    path = [ pkgs.dhcping ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.bash}/bin/bash ${../../scripts/netlab-dhcp-probe.sh}";
+    };
+  };
+  systemd.timers.netlab-dhcp-probe = {
+    description = "Run the DHCP probe every minute";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "1min";
+      OnUnitActiveSec = "1min";
+    };
+  };
+
+  # ── Opt-in WAN dead-man's-switch heartbeat (no-op until the URL file exists) ──
+  systemd.services.netlab-wan-heartbeat = {
+    description = "WAN heartbeat (no-op until /var/lib/secrets/heartbeat-url exists)";
+    path = [ pkgs.curl ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.bash}/bin/bash ${../../scripts/netlab-wan-heartbeat.sh}";
+    };
+  };
+  systemd.timers.netlab-wan-heartbeat = {
+    description = "WAN heartbeat every 5 minutes";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "5min";
+      OnUnitActiveSec = "5min";
     };
   };
 

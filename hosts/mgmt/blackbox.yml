@@ -1,0 +1,39 @@
+# blackbox_exporter modules — synthetic probes run against the lab.
+# Prometheus scrapes this exporter on :9115 with `/probe?module=…&target=…`;
+# `target` is the DNS server (for dns modules) or the host/URL to probe.
+modules:
+  icmp:
+    prober: icmp
+    timeout: 5s
+    icmp:
+      preferred_ip_protocol: ip4
+  dns_mgmt:
+    prober: dns
+    timeout: 5s
+    dns:
+      query_name: mgmt.home.arpa
+      query_type: A
+      valid_rcodes: [ NOERROR ]
+  dns_cloudflare:
+    prober: dns
+    timeout: 5s
+    dns:
+      query_name: cloudflare.com
+      query_type: A
+      valid_rcodes: [ NOERROR ]
+  dnssec_fail:
+    prober: dns
+    timeout: 5s
+    dns:
+      query_name: dnssec-failed.org
+      query_type: A
+      valid_rcodes: [ SERVFAIL ]
+  https_home_arpa:
+    prober: http
+    timeout: 10s
+    http:
+      valid_http_versions: [ HTTP/1.1, HTTP/2.0 ]
+      valid_status_codes: [ 200, 301, 302 ]
+      fail_if_ssl: false
+      fail_if_not_ssl: true
+      method: GET

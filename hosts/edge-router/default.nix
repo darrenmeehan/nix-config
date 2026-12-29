@@ -158,6 +158,11 @@ in
       # DHCPDISCOVER delay).
       authoritative = true;
       valid-lifetime = 86400;
+      # Unix control socket for the Prometheus kea exporter (:9547).
+      control-socket = {
+        socket-type = "unix";
+        socket-name = "/run/kea/kea-dhcp4.socket";
+      };
       subnet4 = [
         ({
           id = 1;
@@ -215,13 +220,68 @@ in
   # (see the `internalDns` block at the top of this file + README §Internal
   # DNS). No other host config changes when you flip it on.
 
+  # Unbound remote control — plain local TCP on :8953 for the Prometheus
+  # unbound exporter; no TLS because the exporter runs on this same box.
+  services.unbound.settings.remote-control = {
+    control-enable = true;
+    control-use-cert = false;
+  };
+
   # ── Telemetry (pulled by Host 2's Prometheus; nothing installed here) ────
+  # Bound to the LAN gateway IP, so reachable across br0 but never from WAN.
+  # shortcut: the edge-router trusts the LAN wholesale, so these are LAN-scoped
+  # rather than pinned to mgmt's IP specifically; narrowing that means reworking
+  # the `trustedInterfaces` model to per-port rules.
   services.prometheus.exporters.node = {
     enable = true;
     listenAddress = gw;
     port = 9100;
     enabledCollectors = [ "systemd" ];
     openFirewall = false; # already reachable via the trusted LAN rule
+  };
+  services.prometheus.exporters.unbound = {
+    enable = true;
+    listenAddress = gw;
+    port = 9167; # reads remote-control on :8953
+    openFirewall = false;
+  };
+  services.prometheus.exporters.kea = {
+    enable = true;
+    listenAddress = gw;
+    port = 9547;
+    targets = [ "/run/kea/kea-dhcp4.socket" ];
+    openFirewall = false;
+  };
+
+  # ── OTel log shipping (kea/unbound/kernel → Loki on mgmt) ─────────────────
+  services.opentelemetry-collector = {
+    enable = true;
+    package = pkgs.opentelemetry-collector-contrib;
+    validateConfigFile = true;
+    settings = {
+      receivers.journald.matches = [
+        "_SYSTEMD_UNIT=kea-dhcp4-server.service"
+        "_SYSTEMD_UNIT=unbound.service"
+        "_TRANSPORT=kernel"
+      ];
+      extensions.file_storage.directory = "/var/lib/otelcol";
+      processors.resourcedetection = {
+        detectors = [ "system" ];
+        system.hostname_sources = [ "os" ];
+      };
+      exporters.otlphttp = {
+        endpoint = "http://192.168.99.10:3100/otlp";
+        tls.insecure = true;
+      };
+      service = {
+        extensions = [ "file_storage" ];
+        pipelines.logs = {
+          receivers = [ "journald" ];
+          processors = [ "resourcedetection" ];
+          exporters = [ "otlphttp" ];
+        };
+      };
+    };
   };
 
   # ── Management access (headless box — you need to get back in) ────────────
