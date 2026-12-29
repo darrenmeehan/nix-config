@@ -37,27 +37,27 @@
 }:
 let
   inherit (stdenv) hostPlatform;
-  version = "1.4.0";
+  version = "1.7.3";
 
   # Kept separate so update.sh can bump it like runtimeStamp.
-  npmDepsHash = "sha256-MPYCVm+tvktQIz5awkufdzJtAIzXLZ3ODUgnEhXKHpU=";
+  npmDepsHash = "sha256-epEaFAsDTxtoE086W0s4oKK+sLgL5vNMd1xvI3jmqWA=";
 
   # The AOT engine (patched Bun + WebKit) is released as a signed binary; the
   # application is compiled from source against it. Its stamp is the release's
   # RUNTIME_STAMP.
-  runtimeStamp = "710691eb0ea6cd84";
+  runtimeStamp = "50b837c76c76e482";
   runtimeAssets = {
     x86_64-linux = fetchurl {
-      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/bolt-v1.4.0/pi-bolt-runtime-linux-x64.tar.gz";
-      hash = "sha256-x553yV/4ULC50tOJ0iW6aYcCN+dQBuzCbxu11Ynm/9I=";
+      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/pi-bolt-v1.7.3/pi-bolt-runtime-linux-x64.tar.gz";
+      hash = "sha256-JWX/gUWWzoKqfxqtzzhX2bEXn6bQ1d97NfEN+WYAYYQ=";
     };
     aarch64-linux = fetchurl {
-      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/bolt-v1.4.0/pi-bolt-runtime-linux-arm64.tar.gz";
-      hash = "sha256-q7fXPrtuCYL0N9UiJiONJ2mb3UhilODYJ3yy+zFvoMs=";
+      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/pi-bolt-v1.7.3/pi-bolt-runtime-linux-arm64.tar.gz";
+      hash = "sha256-UNcYilxMq7/llPwlsHGN7SjkH5V4Y1WhtcHryn/Y93M=";
     };
     aarch64-darwin = fetchurl {
-      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/bolt-v1.4.0/pi-bolt-runtime-darwin-arm64.tar.gz";
-      hash = "sha256-0ZlfJHm/8LFVOOyxB/+UbU5wv9/tc/CHBrs3Yk3DX8Q=";
+      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/pi-bolt-v1.7.3/pi-bolt-runtime-darwin-arm64.tar.gz";
+      hash = "sha256-087U2yCV1h0q9+k9gyFhyx83fMz+1iaDop3yyKErrTw=";
     };
   };
   runtimeSrc =
@@ -71,8 +71,8 @@ stdenv.mkDerivation (finalAttrs: {
   src = fetchFromGitHub {
     owner = "opensec-git";
     repo = "Pi-Bolt";
-    tag = "bolt-v${version}";
-    hash = "sha256-USvSg7UzGeqc3mI0WZPSetwJ+FXPInVqJyAHug/Rd5M=";
+    tag = "pi-bolt-v${version}";
+    hash = "sha256-/dK3GBGyDC2ZhAEPg3HT92DJbDYdj5JweCjbGbFPOf4=";
   };
 
   inherit runtimeSrc;
@@ -344,8 +344,9 @@ stdenv.mkDerivation (finalAttrs: {
 
     tests = {
       # A `--version` string alone does not prove the AOT payload was loaded:
-      # the Bun runtime prints its own version too. Bun reports whether the
-      # static heap image was registered.
+      # the Bun runtime prints its own version too. Bun 1.5+ (the engine from
+      # RUNTIME_STAMP 50b837c76c76e482 on) has no static heap and reports the
+      # AOT image it mapped with BUN_AOT_VERBOSE=1 instead.
       aot =
         runCommand "${finalAttrs.pname}-aot-image-test"
           {
@@ -353,9 +354,9 @@ stdenv.mkDerivation (finalAttrs: {
             meta.timeout = 60;
           }
           ''
-            output=$(HOME=$TMPDIR BUN_STATIC_HEAP_VERBOSE=1 pi-bolt --version 2>&1)
-            if ! grep -q 'image registered: true' <<< "$output"; then
-              echo "pi-bolt did not register its AOT image (Bun CLI fallback?):" >&2
+            output=$(HOME=$TMPDIR BUN_AOT_VERBOSE=1 pi-bolt --version 2>&1)
+            if ! grep -Eq '\[aot\] image: [0-9]+ bytes' <<< "$output"; then
+              echo "pi-bolt did not load its AOT image (Bun CLI fallback?):" >&2
               echo "$output" >&2
               exit 1
             fi
