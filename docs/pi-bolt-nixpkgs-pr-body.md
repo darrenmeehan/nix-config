@@ -31,7 +31,7 @@ What was actually run locally on this head (x86_64-linux, `sandbox = true`):
 - The version bump is `./update.sh`: source, the three runtime hashes, `npmDepsHash` and `RUNTIME_STAMP` (`710691eb0ea6cd84` → `50b837c76c76e482`, so the engine moved with this release; it is Bun 1.5+, which has no static heap and reports the mapped image under `BUN_AOT_VERBOSE=1`, so `passthru.tests.aot` checks that instead). `update.sh` also follows the new release tag prefix, `pi-bolt-v`. Every `postPatch` substitution still matches, so the biome-check skip and the jiti-cache salt are still required.
 - `nixfmt --check` clean; `nix-instantiate --parse` clean.
 
-Also run on the pushed head (`941f061a2d16`): `nixpkgs-review pr 586143` — **1 package built: `pi-bolt`**, 0 failed — and `nix-build ci -A nixpkgs-vet` against master `ede7a10`, `Validated successfully` with zero findings. OfBorg and the PR's CI jobs are the only things still outstanding.
+Also run on this tree: `nixpkgs-review pr 586143` — **1 package built: `pi-bolt`**, 0 failed — and `nix-build ci -A nixpkgs-vet` against master `ede7a10`, `Validated successfully` with zero findings. PR CI passes (Lint, and Eval/Build on all three systems), and ofBorg built `pi-bolt` on x86_64-linux; `aarch64-linux` is skipped because `meta.platforms` is x86_64-linux only, and the two darwin rows are still queued.
 
 ## Automation disclosure
 
