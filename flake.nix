@@ -213,9 +213,14 @@
           ./home/configs/gnome-laptop.nix
           # Laptop-specific bits: keep the shell env and git auth that this
           # machine already has, instead of throwing them away on switch.
-          {
+          ({ pkgs, ... }: {
             home.username = "darrenmeehan";
             home.homeDirectory = "/home/darrenmeehan";
+
+            # FreeCAD (GUI + `freecadcmd` headless) for analytical STEP imports.
+            # dnf has no freecad on Fedora 45, and the Flatpak ships no
+            # freecadcmd on PATH — this machine's Nix profile is the install.
+            home.packages = [ pkgs.freecad ];
 
             # Preserve the environment the hand-written ~/.bashrc exports
             programs.bash.bashrcExtra = ''
@@ -260,7 +265,7 @@
                 export PATH="/home/darrenmeehan/.local/bin:$PATH"
               '';
             };
-          }
+          })
         ];
       };
     };

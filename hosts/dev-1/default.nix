@@ -182,6 +182,7 @@ in
     gcc
     flyctl
     docker-compose
+    freecad # GUI + freecadcmd headless (analytical STEP inspection)
     herdr # agent multiplexer: the durable pi session lives in its background server
     piBolt # this box's build: the laptop's extensions minus pi-curam-security (see the let)
     pi-coding-agent # node pi: cached by nixpkgs, useful when pi-bolt misbehaves
