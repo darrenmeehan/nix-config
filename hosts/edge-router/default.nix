@@ -45,7 +45,7 @@ let
   # DHCP clients that must keep a fixed address. `mac = null` means the MAC has
   # not been read off the bench yet: the entry is skipped, so Kea still starts
   # and the client just takes a pool lease. TODO: fill each MAC (runbook:
-  # docs/runs/2026-12-29-pi-deco-parallel-build-cutover.md §5) and the
+  # docs/networking-setup.md §5) and the
   # reservation appears with no other edit.
   staticLeases = {
     media = { ip = "192.168.99.20"; mac = null; }; # TODO MAC — net0 is all-zeros, Proxmox generates it

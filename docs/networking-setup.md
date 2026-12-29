@@ -1,60 +1,89 @@
 ---
-title: "Deco → NixOS networking: parallel build and single-cable cutover runbook"
-date: 2026-12-29T19:45:00Z
+title: "Network setup guide — Deco to NixOS, parallel build + single-cable cutover"
+date: 2026-12-29T20:12:06Z
 project: "nix-config"
 agent: "pi"
-type: "run"
+type: "spec"
 status: "draft"
 tags: ["networking", "cutover", "edge-router", "proxmox", "unifi"]
 ---
 
-# Deco → NixOS networking: parallel build and single-cable cutover
+# Network setup guide
 
-Bench-then-swap procedure for the `192.168.99.0/24` lab. Design and address
-plan: [planes.md](../planes.md).
+End-to-end procedure for building the new `192.168.99.0/24` lab **in parallel
+with** the live TP-Link Deco mesh (`192.168.68.0/24`), then cutting over with a
+single cable move. This is the guide you follow at the bench; the *why* and the
+full address/port tables live in [planes.md](planes.md) (design) and the two
+host READMEs.
 
-**The only network that must stay up is the TP-Link Deco mesh on
-`192.168.68.0/24`.** Everything else — the CWT N18, the ThinkStation, the
-Proxmox box, the VMs and the three APs — can be wiped, reset, or be down for
-as long as the bench needs.
+**The only network that must stay up is the Deco.** Everything else — the CWT
+N18, the ThinkStation, the Proxmox box, the VMs and the three APs — can be
+wiped, reset, or be down for as long as the bench needs.
 
-![Stage 1 parallel double-NAT bench vs Stage 2 single-cable cutover](../diagrams/deco-cutover.svg)
+![Stage 1 parallel double-NAT bench vs Stage 2 single-cable cutover](diagrams/deco-cutover.svg)
 
-**What you need on the bench**
+## The two stages in one line
 
-| Item | Value |
+- **Stage 1** — double-NAT bench: ISP → Deco → `edge-router` P1 → a full
+  `192.168.99.0/24` lab behind two NATs. The house keeps using the Deco; you
+  build and verify everything without a change to what anyone else is using.
+- **Stage 2** — single-cable cutover: move the ISP cable from the Deco's WAN to
+  the router's P1, bridge the modem, power the Deco off.
+
+## Reference
+
+| Doc | What it's for |
 | --- | --- |
-| Router | CWT N18 Mini PC — wiped, boots the `edge-router` ISO |
-| Core switch | TP-Link TL-SG108PE — factory reset, on `192.168.99.2` |
-| Management | ThinkStation — installed as `mgmt` |
-| Proxmox host | `vmbr0` on `192.168.99.11` |
-| APs | 3× UniFi AP AC Pro — factory reset, adopted fresh |
-| Cables | 1× N18 P1→Deco LAN, 1× N18 P2→switch P5, 1× mgmt→P6, 1× PVE→P7, 3× APs→P1-P3 |
+| [planes.md](planes.md) | hardware inventory, switch port map, IP allocation, "why two planes" |
+| [`hosts/edge-router/README.md`](../hosts/edge-router/README.md) | N18 ports, boot menu (F11), partitioning, service ports |
+| [`hosts/mgmt/README.md`](../hosts/mgmt/README.md) | ThinkStation install, UniFi/Prometheus/Grafana notes |
+| [`diagrams/network-architecture.svg`](diagrams/network-architecture.svg) | target topology (wiring + logical flows) |
+
+Address plan at a glance (authoritative table is in `planes.md`):
+
+| Host | IP | How |
+| --- | --- | --- |
+| `edge-router` | `192.168.99.1` | static (config) |
+| TL-SG108PE | `192.168.99.2` | static (switch web UI) |
+| `mgmt` | `192.168.99.10` | static (config) |
+| Proxmox `vmbr0` | `192.168.99.11` | static (`/etc/network/interfaces`) |
+| `media` / `dev-1` / `app-node` | `.20` / `.21` / `.22` | Kea reservation |
+| `ap-1`..`ap-3` | `.30` / `.31` / `.32` | Kea reservation |
+| pool | `.50`–`.200` | Kea dynamic |
+
+## Prerequisites
+
+On the bench, before you start:
+
+- **Hardware:** CWT N18 Mini PC, TP-Link TL-SG108PE, ThinkStation, the Proxmox
+  box, 3× UniFi AP AC Pro, a USB stick (wiped), and 7 Ethernet cables.
+- **This repo** checked out on your dev machine, `nix` + flakes present, SSH
+  access to the Proxmox host.
+- **ISP access** to put the modem into bridge mode later (Stage 2).
 
 > **Never** cable `edge-router` P2 **and** P4 into the switch — both are members
-> of `br0` and that builds a layer-2 loop. P4 is the crash-cart port; leave it
-> unplugged.
+> of `br0`, and two bridged ports into the same segment is a layer-2 loop. P4
+> is the crash-cart port and stays unplugged.
 >
 > **Never** put the TP-Link TL-RP108GE (Reverse Passive PoE switch) in the
-> rack: it cannot be powered by 802.3af/at and it puts unnegotiated voltage on
-> port 8. The unmanaged TL-SG1005P on the shelf is a fine spare if you need one.
+> rack: it cannot be powered by 802.3af/at and puts unnegotiated voltage on
+> port 8. The unmanaged TL-SG1005P on the shelf is a fine spare.
 
 ---
 
 ## Stage 1 — parallel double-NAT bench
 
-Nothing here touches `192.168.68.0/24`; the lab is a second NAT behind it and
-the house keeps using the Deco.
+Nothing here touches `192.168.68.0/24`; the lab is a second NAT behind it.
 
 ### 1. Bench the TL-SG108PE (before it is cabled to anything)
 
 1. Factory-reset the switch (front-panel reset, hold ~5 s).
-2. Plug a laptop into any port, give the laptop `192.168.0.10/24` (the Easy
-   Smart default management subnet), browse to `http://192.168.0.1`
-   (default `admin`/`admin` — change the password).
+2. Plug a laptop into any port, give it `192.168.0.10/24` (Easy Smart default
+   management subnet), browse to `http://192.168.0.1` (`admin`/`admin` — change
+   the password).
 3. Set the switch's own address to **`192.168.99.2/24`**, gateway
-   `192.168.99.1`, and give it a name (`core-switch`). Leave VLAN 1 as the only
-   VLAN for now: this design is one flat segment.
+   `192.168.99.1`, name it `core-switch`. Leave VLAN 1 as the only VLAN: this
+   design is one flat segment.
 
    > After saving `.2` you lose the switch from `192.168.0.1` — you will not
    > reach it again until either the router is up on `192.168.99.0/24`, or you
@@ -63,7 +92,7 @@ the house keeps using the Deco.
 
    | Switch port | Cable to |
    | --- | --- |
-   | P1, P2, P3 | `ap-1`, `ap-2`, `ap-3` (PoE+, ~9 W each — do not cable the APs until step 6) |
+   | P1, P2, P3 | `ap-1`, `ap-2`, `ap-3` (PoE+, ~9 W each — do not cable the APs until step 7) |
    | P5 | `edge-router` **P2** |
    | P6 | `mgmt` |
    | P7 | Proxmox host |
@@ -91,8 +120,8 @@ ethtool -p enp1s0f0 5       # blink the physical port LED for 5 s
 ```
 
 Cable only the modem/Deco to **P1** and the switch to **P2**, then blink until
-you can map `P1 → <wan iface>` and `P2 → <lan iface>` (P4 → the third one you
-will use as the crash-cart port). Edit `hosts/edge-router/default.nix`:
+you can map `P1 → <wan iface>` and `P2 → <lan iface>` (P4 → the third, kept as
+the crash-cart port). Edit `hosts/edge-router/default.nix`:
 
 ```nix
 wan = "<P1 interface>";
@@ -118,10 +147,10 @@ nixos-install --flake /root/nix-config#edge-router --no-root-passwd
 ```
 
 After reboot: `passwd` for `drn`, regenerate the hardware config
-(`nixos-generate-config --root /mnt` before the chroot exit, or afterwards on
-the box and commit it), and give the router its **WAN**: plug the **Deco LAN
-port → N18 P1**. The WAN is a DHCP client, so it takes an address from the Deco
-(`192.168.68.x`) and double-NAT works with zero config.
+(`nixos-generate-config --root /mnt`, commit it), and give the router its
+**WAN**: plug the **Deco LAN port → N18 P1**. The WAN is a DHCP client, so it
+takes a `192.168.68.x` address from the Deco and double-NAT works with zero
+config.
 
 Check from a laptop plugged into the switch:
 
@@ -135,22 +164,22 @@ curl -I http://example.com    # NAT + the Deco's NAT both work
 
 The `staticLeases` table in `hosts/edge-router/default.nix` ships with
 `mac = null` for hosts whose MAC is not yet known (null entries are skipped, so
-Kea starts happily). `app-node` and `dev-1` already carry their MACs — they are
-declared in `hosts/*/proxmox.nix` `net0` — but confirm them on the live VMs
+Kea starts happily). `app-node` and `dev-1` already carry their MACs — they
+are declared in `hosts/*/proxmox.nix` `net0` — but confirm them on the live VMs
 before counting on the reservation:
 
 | Name | Planned IP | MAC source |
 | --- | --- | --- |
-| `media` | `192.168.99.20` | Proxmox: `qm config <vmid>` → `net0` (image ships all-zeros, so PVE generated it) |
+| `media` | `192.168.99.20` | `qm config <vmid>` → `net0` (image ships all-zeros, so PVE generated it) |
 | `dev-1` | `192.168.99.21` | `hosts/dev-1/proxmox.nix` → `net0 = …02:00:00:00:00:03`; confirm with `qm config` |
 | `app-node` | `192.168.99.22` | `hosts/app-node/proxmox.nix` → `net0 = …02:00:00:00:00:02`; confirm with `qm config` |
 | `ap-1` | `192.168.99.30` | label on the AP underside |
 | `ap-2` | `192.168.99.31` | label on the AP underside |
 | `ap-3` | `192.168.99.32` | label on the AP underside |
 
-Then flip `internalDns.enable = true` in the same file (it makes Unbound
-answer `router.lan`, `switch.lan`, `mgmt.lan`, `proxmox.lan`, `media.lan`,
-`dev-1.lan`, `app-node.lan`, `ap-1.lan`…`ap-3.lan`) and rebuild:
+Then flip `internalDns.enable = true` in the same file (Unbound then answers
+`router.lan`, `switch.lan`, `mgmt.lan`, `proxmox.lan`, `media.lan`, `dev-1.lan`,
+`app-node.lan`, `ap-1.lan`…`ap-3.lan`) and rebuild:
 
 ```sh
 nixos-rebuild switch --flake /root/nix-config#edge-router
@@ -163,9 +192,9 @@ Boot any NixOS installer (the `edge-router-iso` builder is a generic installer
 image — only the flake attribute differs). Find the ThinkStation's NIC
 (`ip link`), set it in `hosts/mgmt/default.nix`, then install the same way as
 the router, with `#mgmt`. It pins `192.168.99.10`, gateway + DNS `192.168.99.1`.
-Plug it into switch **P6**. The installer needs the router up to fetch:
-its stock DHCP takes a temporary pool lease during install, then the box boots
-onto the static `.10` — so do this **after** step 4, never before.
+Plug it into switch **P6**. The installer needs the router up to fetch: its
+stock DHCP takes a temporary pool lease during install, then the box boots onto
+the static `.10` — so do this **after** step 4, never before.
 
 ```sh
 nixos-install --flake /root/nix-config#mgmt --no-root-passwd
@@ -180,20 +209,20 @@ journalctl -u grafana-secret -b | grep "Grafana admin password"
 ### 7. Factory-reset and adopt the 3 AP AC Pros
 
 1. Factory-reset each AP (paper-clip the reset pinhole ~10 s while powered).
-2. Cable them to switch **P1-P3** (PoE+ — the switch powers them; no injectors).
+2. Cable them to switch **P1–P3** (PoE+ — the switch powers them; no injectors).
 3. Open `https://192.168.99.10:8443`, run the UniFi wizard, adopt all three.
-   They pick up `192.168.99.30-32` from the Kea reservations once step 5 is
-   committed; before that they land in the `.50-.200` pool, which is fine.
-4. Give the Wi-Fi SSID a new passphrase or reuse the old one — the Deco is
-   still serving the house, so do **not** reuse the same SSID on the lab.
+   They pick up `192.168.99.30–32` from the Kea reservations once step 5 is
+   committed; before that they land in the `.50–.200` pool, which is fine.
+4. Give the lab Wi-Fi its own SSID/passphrase — the Deco is still serving the
+   house, so do **not** reuse the same SSID here.
 
 ### 8. Move Proxmox and the VMs
 
 1. On Proxmox, set `vmbr0` to static **`192.168.99.11/24`**, gateway
    `192.168.99.1`, DNS `192.168.99.1` (`/etc/network/interfaces`).
 2. Re-address `media`, `dev-1`, `app-node` if they were pinned; with
-   NetworkManager they just take their Kea reservations after a reboot. Wait
-   for `kea-dhcp4` to hand out `.20-.22` (or renew with `nmcli con up`).
+   NetworkManager they just take their Kea reservations after a reboot. Wait for
+   `kea-dhcp4` to hand out `.20–.22` (or renew with `nmcli con up`).
 3. Rebuild each VM with its existing flake attribute:
    `nixos-rebuild switch --flake /root/nix-config#<media|dev-1|app-node>`.
    `app-node`'s fail2ban allow-list already trusts `192.168.99.0/24`.
@@ -229,7 +258,7 @@ Do this when the lab has been stable for a while and you are at the rack.
    ```
 
 5. Join the house devices to the UniFi SSID. Dynamic clients get
-   `192.168.99.50-200`; anything that needs a fixed address gets a Kea
+   `192.168.99.50–200`; anything that needs a fixed address gets a Kea
    reservation in `hosts/edge-router/default.nix`.
 6. **Post-cutover tidy-up** (the old subnet is now dead):
    - `home/configs/ssh.nix` still points at `192.168.68.131` / `.108` / `.139` —
@@ -237,15 +266,13 @@ Do this when the lab has been stable for a while and you are at the rack.
      `internalDns.enable = true`).
    - `hosts/dev-1/README.md` has `192.168.68.<ip>` examples; update when you
      next edit that file.
-   - `docs/architecture.md` still shows the old `192.168.68.x` / `192.168.1.x`
-     addresses — update those too.
    - Delete the Deco from anything that referenced it.
 
 ### Rollback
 
 There is no dual-controller or OPNsense rollback to perform — both are wiped.
-The only rollback that exists is **Stage 1**: unplug the ISP cable from the N18
-P1, plug it back into the Deco WAN, power the Deco back up. The house returns to
+The only rollback is **Stage 1 again**: unplug the ISP cable from the N18 P1,
+plug it back into the Deco WAN, power the Deco back up. The house returns to
 `192.168.68.0/24` (the N18 stays as an isolated lab box behind it).
 
 ### Values still needing bench discovery

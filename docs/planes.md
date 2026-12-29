@@ -17,8 +17,8 @@ dashboards down, and vice versa.
 
 Everything below lives on one flat VLAN, `192.168.99.0/24`. The build happens
 in parallel behind the existing TP-Link Deco mesh (`192.168.68.0/24`) and the
-cutover is a single cable move — see the runbook
-[2026-12-29-pi-deco-parallel-build-cutover.md](runs/2026-12-29-pi-deco-parallel-build-cutover.md).
+cutover is a single cable move — see the setup guide
+[networking-setup.md](networking-setup.md).
 
 ![Network architecture — target 192.168.99.0/24 topology](diagrams/network-architecture.svg)
 
@@ -148,8 +148,8 @@ nix develop -c ./scripts/render-diagrams.sh
 
 ## Full bring-up sequence
 
-See the runbook for the commands, in order:
-[2026-12-29-pi-deco-parallel-build-cutover.md](runs/2026-12-29-pi-deco-parallel-build-cutover.md).
+See the setup guide for the commands, in order:
+[networking-setup.md](networking-setup.md).
 In outline:
 
 1. **Bench the switch** (`192.168.99.2`) and cable the lab: router P2 → switch

@@ -165,7 +165,7 @@ ISP modem ──(P1/WAN)──> [ edge-router ] ──(P2/LAN)──> TL-SG108PE
   or from a **Deco LAN port** while the lab runs in parallel (double NAT). For
   the final cutover put the ISP modem in bridge mode/disable its DHCP so the
   router is the only DHCP/DNS/NAT authority — see
-  [docs/runs/2026-12-29-pi-deco-parallel-build-cutover.md](../../docs/runs/2026-12-29-pi-deco-parallel-build-cutover.md).
+  [docs/networking-setup.md](../../docs/networking-setup.md).
 - For a first bring-up without a switch, plug your laptop into P4 and set a
   static `192.168.99.50/24` (Kea hands out `.50-.200`; `.1` is the router).
 

@@ -14,7 +14,13 @@ NixOS and Home-Manager configuration for the machines I run:
 | `darrenmeehan@fedora` | This laptop (Home-Manager, standalone, non-NixOS) | `home/` |
 
 The k3s cluster config was folded in from the old `home-k8s` repo; everything
-now shares this flake's single `nixpkgs`/`home-manager` lockfile. Setup and
+now shares this flake's single `nixpkgs`/`home-manager` lockfile.
+
+**Networking:** the `edge-router` + `mgmt` split-plane lab — design in
+`docs/planes.md`, and the end-to-end *setup guide* (parallel build behind the
+Deco, then single-cable cutover) in `docs/networking-setup.md`.
+
+Setup and
 ops docs live with the node itself: `hosts/app-node/README.md`,
 `docs/provisioning.md`, `docs/backup-restore.md`. The Fedora laptop's
 system-level hardware bits (keyboard backlight, fingerprint for sudo — and why
