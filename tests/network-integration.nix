@@ -79,11 +79,11 @@ pkgs.testers.runNixOSTest {
       systemd.services.kea-dhcp4-server.serviceConfig.RuntimeDirectory = "kea";
 
       services.prometheus.exporters = {
-        node = { enable = true; listenAddress = "192.168.99.1"; openFirewall = true; };
-        unbound = { enable = true; listenAddress = "192.168.99.1"; openFirewall = true; };
+        node = { enable = true; listenAddress = "0.0.0.0"; openFirewall = true; };
+        unbound = { enable = true; listenAddress = "0.0.0.0"; openFirewall = true; };
         kea = {
           enable = true;
-          listenAddress = "192.168.99.1";
+          listenAddress = "0.0.0.0";
           targets = [ "/run/kea/kea-dhcp4.socket" ];
           openFirewall = true;
         };
