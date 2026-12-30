@@ -22,6 +22,7 @@ pkgs.testers.runNixOSTest {
       networking.hostName = "edge-router";
 
       networking.useDHCP = lib.mkForce false;
+      networking.firewall.enable = false; # test VM: don't gate DNS/exporter ports
       networking.interfaces.eth1.ipv4.addresses = [{
         address = "192.168.99.1";
         prefixLength = 24;
@@ -67,9 +68,15 @@ pkgs.testers.runNixOSTest {
         };
         remote-control = {
           control-enable = true;
-          control-use-cert = false;
+          # unbound.conf wants the literal string, not a Nix bool: a bool
+          # renders as `false` which unbound ignores, keeping TLS on.
+          control-use-cert = "no";
         };
       };
+
+      # /run/kea must exist (750, owned by kea) before kea-dhcp4-server starts,
+      # else the control socket config load fails on first boot.
+      systemd.services.kea-dhcp4-server.serviceConfig.RuntimeDirectory = "kea";
 
       services.prometheus.exporters = {
         node = { enable = true; listenAddress = "192.168.99.1"; openFirewall = true; };
@@ -123,10 +130,14 @@ pkgs.testers.runNixOSTest {
       virtualisation.vlans = [ 1 ];
       system.stateVersion = "26.05";
       networking.hostName = "client";
-      networking.useDHCP = lib.mkForce true;
-      # DHCP is the primary lease source; this is only a fallback so the DNS
-      # assertion still routes through Unbound if a test runs before renew.
+      # DHCP only on the lab vlan (eth1), not the slirp eth0 the test harness
+      # provides. `networking.useDHCP` alone grabs eth0 (10.0.2.x).
+      networking.useDHCP = lib.mkForce false;
+      networking.interfaces.eth1.useDHCP = true;
+      # DHCP is the lease source; this fallback keeps the DNS assertion routing
+      # through Unbound even if a probe runs before the lease renews.
       networking.nameservers = [ "192.168.99.1" ];
+      environment.systemPackages = [ pkgs.dnsutils ]; # dig for the DNS probe
     };
   };
 
@@ -134,16 +145,17 @@ pkgs.testers.runNixOSTest {
     router.wait_for_unit("kea-dhcp4-server.service")
     router.wait_for_unit("unbound.service")
     mgmt.wait_for_unit("prometheus.service")
-    mgmt.wait_for_unit("blackbox-exporter.service")
+    mgmt.wait_for_unit("prometheus-blackbox-exporter.service")
 
     # 1. client receives a DHCP lease in 192.168.99.50–200
     client.wait_until_succeeds(
         "ip -4 addr show dev eth1 | grep -q 'inet 192.168.99.'", timeout=60
     )
 
-    # 2. client resolves mgmt.home.arpa → 192.168.99.10 via Unbound
+    # 2. client resolves mgmt.home.arpa → 192.168.99.10 through Unbound
     client.wait_until_succeeds(
-        "getent hosts mgmt.home.arpa | grep -q '192.168.99.10'", timeout=60
+        "dig +short mgmt.home.arpa @192.168.99.1 | grep -q '192.168.99.10'",
+        timeout=60,
     )
 
     # 3a. all three edge-router exporters are listening

@@ -145,6 +145,10 @@ in
   networking.timeServers = [ "1.1.1.1" "1.0.0.1" "216.239.35.0" "216.239.35.4" ];
 
   # ── DHCP (Kea dhcp4) ─────────────────────────────────────────────────────
+  # /run/kea (750, owned by kea) must exist before the server starts, else the
+  # control-socket config load fails on first boot (the exporter's own
+  # RuntimeDirectory only gets created after Kea has already tried).
+  systemd.services.kea-dhcp4-server.serviceConfig.RuntimeDirectory = "kea";
   services.kea.dhcp4 = {
     enable = true;
     settings = {
@@ -222,9 +226,11 @@ in
 
   # Unbound remote control — plain local TCP on :8953 for the Prometheus
   # unbound exporter; no TLS because the exporter runs on this same box.
+  # (`control-use-cert` needs the literal string "no", not a bool: a bool
+  # renders as `false`, which unbound ignores and keeps TLS on.)
   services.unbound.settings.remote-control = {
     control-enable = true;
-    control-use-cert = false;
+    control-use-cert = "no";
   };
 
   # ── Telemetry (pulled by Host 2's Prometheus; nothing installed here) ────
