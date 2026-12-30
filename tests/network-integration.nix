@@ -68,9 +68,7 @@ pkgs.testers.runNixOSTest {
         };
         remote-control = {
           control-enable = true;
-          # unbound.conf wants the literal string, not a Nix bool: a bool
-          # renders as `false` which unbound ignores, keeping TLS on.
-          control-use-cert = "no";
+          # TLS stays on (unbound default) to match the exporter's TLS client.
         };
       };
 
@@ -80,7 +78,11 @@ pkgs.testers.runNixOSTest {
 
       services.prometheus.exporters = {
         node = { enable = true; listenAddress = "0.0.0.0"; openFirewall = true; };
-        unbound = { enable = true; listenAddress = "0.0.0.0"; openFirewall = true; };
+        unbound = {
+          enable = true;
+          listenAddress = "0.0.0.0";
+          openFirewall = true;
+        };
         kea = {
           enable = true;
           listenAddress = "0.0.0.0";
@@ -162,6 +164,12 @@ pkgs.testers.runNixOSTest {
     router.wait_for_open_port(9100)
     router.wait_for_open_port(9167)
     router.wait_for_open_port(9547)
+
+    # 3a-bis. the unbound exporter really talks to unbound's control socket
+    # (not just listening) — catches TLS-vs-plaintext mismatches.
+    router.wait_until_succeeds(
+        "curl -sf localhost:9167/metrics | grep -q '^unbound_'", timeout=30
+    )
 
     # 3b. blackbox DNS probe (mgmt.home.arpa against 192.168.99.1) succeeds
     mgmt.wait_until_succeeds(

@@ -224,13 +224,12 @@ in
   # (see the `internalDns` block at the top of this file + README §Internal
   # DNS). No other host config changes when you flip it on.
 
-  # Unbound remote control — plain local TCP on :8953 for the Prometheus
-  # unbound exporter; no TLS because the exporter runs on this same box.
-  # (`control-use-cert` needs the literal string "no", not a bool: a bool
-  # renders as `false`, which unbound ignores and keeps TLS on.)
+  # Unbound remote control — local TCP on :8953 for the Prometheus exporter.
+  # TLS stays ON (unbound's default): unbound-pre-start generates the
+  # control/server certs under /var/lib/unbound and the exporter (same user)
+  # uses them. A plaintext channel makes the exporter's TLS handshake reset.
   services.unbound.settings.remote-control = {
     control-enable = true;
-    control-use-cert = "no";
   };
 
   # ── Telemetry (pulled by Host 2's Prometheus; nothing installed here) ────
@@ -250,6 +249,8 @@ in
     listenAddress = gw;
     port = 9167; # reads remote-control on :8953
     openFirewall = false;
+    # Module defaults (ca/cert/key under /var/lib/unbound) are what we want
+    # now that the control channel is TLS.
   };
   services.prometheus.exporters.kea = {
     enable = true;
