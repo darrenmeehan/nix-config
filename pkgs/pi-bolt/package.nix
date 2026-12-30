@@ -37,10 +37,10 @@
 }:
 let
   inherit (stdenv) hostPlatform;
-  version = "1.7.3";
+  version = "1.7.4";
 
   # Kept separate so update.sh can bump it like runtimeStamp.
-  npmDepsHash = "sha256-epEaFAsDTxtoE086W0s4oKK+sLgL5vNMd1xvI3jmqWA=";
+  npmDepsHash = "sha256-vD6liVgZAPrqQMKWseuBLD7+fG+oR8MZzFxpjR/sPL8=";
 
   # The AOT engine (patched Bun + WebKit) is released as a signed binary; the
   # application is compiled from source against it. Its stamp is the release's
@@ -48,16 +48,16 @@ let
   runtimeStamp = "50b837c76c76e482";
   runtimeAssets = {
     x86_64-linux = fetchurl {
-      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/pi-bolt-v1.7.3/pi-bolt-runtime-linux-x64.tar.gz";
-      hash = "sha256-JWX/gUWWzoKqfxqtzzhX2bEXn6bQ1d97NfEN+WYAYYQ=";
+      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/pi-bolt-v1.7.4/pi-bolt-runtime-linux-x64.tar.gz";
+      hash = "sha256-SHGOnz9stzbyB0kShags1y4VKkknIW8rAytC17zUY9o=";
     };
     aarch64-linux = fetchurl {
-      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/pi-bolt-v1.7.3/pi-bolt-runtime-linux-arm64.tar.gz";
-      hash = "sha256-UNcYilxMq7/llPwlsHGN7SjkH5V4Y1WhtcHryn/Y93M=";
+      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/pi-bolt-v1.7.4/pi-bolt-runtime-linux-arm64.tar.gz";
+      hash = "sha256-WhEglQs6j5Pq7tycxbipT6ecA/2P1/HI1rgaLtryhg0=";
     };
     aarch64-darwin = fetchurl {
-      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/pi-bolt-v1.7.3/pi-bolt-runtime-darwin-arm64.tar.gz";
-      hash = "sha256-087U2yCV1h0q9+k9gyFhyx83fMz+1iaDop3yyKErrTw=";
+      url = "https://github.com/opensec-git/Pi-Bolt/releases/download/pi-bolt-v1.7.4/pi-bolt-runtime-darwin-arm64.tar.gz";
+      hash = "sha256-q8ora02L5acWQe1V9kEw3/EUmmIdemNO3/kPE1Uek+I=";
     };
   };
   runtimeSrc =
@@ -72,7 +72,7 @@ stdenv.mkDerivation (finalAttrs: {
     owner = "opensec-git";
     repo = "Pi-Bolt";
     tag = "pi-bolt-v${version}";
-    hash = "sha256-/dK3GBGyDC2ZhAEPg3HT92DJbDYdj5JweCjbGbFPOf4=";
+    hash = "sha256-6O1/+Sqwo22AgHuxJ/ih0cCbzfLOYTkW7W11D5Tqwo4=";
   };
 
   inherit runtimeSrc;
