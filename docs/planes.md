@@ -51,7 +51,7 @@ cutover is a single cable move — see the setup guide
 | Plane | **Data** | **Management** |
 | Hardware | CWT N18 Mini PC | ThinkStation |
 | IP | WAN: DHCP client · LAN `192.168.99.1/24` | static `192.168.99.10/24` |
-| Services | Kea DHCP, Unbound DNS, NAT, node_exporter | UniFi, Prometheus, Grafana |
+| Services | Kea DHCP, Unbound DNS, NAT, node/unbound/kea exporters | UniFi, step-ca, nginx, Prometheus, Loki, Grafana, blackbox, unpoller |
 | Config dir | `hosts/edge-router/` | `hosts/mgmt/` |
 | Build artifacts | USB ISO (`nix build .#edge-router-iso`) | none (plain `nixos-rebuild`) |
 
@@ -61,7 +61,7 @@ cutover is a single cable move — see the setup guide
 | --- | --- | --- | --- | --- |
 | Edge router | CWT N18 Mini PC | Data plane: NAT, DHCP, DNS | `192.168.99.1` | 6-port NIC; P1 WAN, P2 switch uplink, P4 crash-cart. Wiped from the factory OPNsense image. |
 | Core switch | TP-Link TL-SG108PE | L2 core, PoE+ for the APs | `192.168.99.2` | Easy Smart managed (VLAN-ready, web UI). P1-P4 PoE+ 802.3af/at, P5-P8 GbE. |
-| Management host | ThinkStation | UniFi + Prometheus + Grafana | `192.168.99.10` | static, switch port 6 |
+| Management host | ThinkStation | UniFi + step-ca + nginx + Prometheus + Loki + Grafana | `192.168.99.10` | static, switch port 6 |
 | Proxmox host | (existing PVE box) | VM host, `vmbr0` | `192.168.99.11` | static, switch port 7 |
 | Proxmox VMs | — | `media`, `dev-1`, `app-node` | `192.168.99.20-22` | Kea reservations (static leases) + internal DNS |
 | Access points | 3× Ubiquiti UniFi AP AC Pro | Wi-Fi | `192.168.99.30-32` | switch ports 1-3, PoE+ (~9 W each), adopted fresh by `mgmt` |
@@ -112,16 +112,41 @@ carries a `staticLeases` attrset with `mac = null` on every entry: a `null`
 MAC means "not read off the bench yet", so the reservation is skipped and Kea
 still starts. Fill in the MAC and the reservation appears with no other edit.
 `internalDns.enable` stays `false` for the same reason — flip it once the MACs
-are in, and `router.lan`, `switch.lan`, `mgmt.lan`, `proxmox.lan`,
-`media.lan`, `dev-1.lan`, `app-node.lan`, `ap-1.lan`…`ap-3.lan` resolve.
+are in, and Unbound answers `home.arpa` A/PTR records for `edge-router`,
+`switch`, `mgmt`, `proxmox`, `media`, `dev-1`, `app-node`, `ap-1`…`ap-3`, plus
+the management service aliases `unifi`, `grafana`, `prometheus`, `loki` and
+`ca` (all `192.168.99.10`).
+
+## Services on mgmt (behind nginx TLS)
+
+`mgmt` terminates the `*.home.arpa` names with an nginx reverse proxy, whose
+certs are issued by the internal **step-ca** (`192.168.99.10:8444`, ACME):
+
+| Name | Backend | Port |
+| --- | --- | --- |
+| `unifi.home.arpa` | UniFi Controller | `127.0.0.1:8443` |
+| `grafana.home.arpa` | Grafana | `127.0.0.1:3000` |
+| `prometheus.home.arpa` | Prometheus | `127.0.0.1:9090` |
+| `loki.home.arpa` | Loki | `127.0.0.1:3100` |
+
+Loki listens on `0.0.0.0:3100` for OTLP ingest from `edge-router`'s collector;
+Prometheus exposes an OTLP receiver (loopback until `app-node` ships metrics);
+`blackbox` (`:9115`) and `unpoller` (`:9130`) feed synthetic probes and UniFi
+metrics into Prometheus. Bootstrap + trust steps:
+[docs/runs/deco-to-nixos-cutover.md](runs/deco-to-nixos-cutover.md).
 
 ## How they talk
 
 - **DNS:** LAN clients get `domain-name-servers = 192.168.99.1` from Kea, so
   everything resolves through Unbound on the router.
-- **Telemetry:** the router exports Prometheus metrics on `192.168.99.1:9100`;
-  Prometheus on `mgmt` scrapes it (`job_name: edge-router`). The router runs
-  **no** Prometheus/Grafana by design.
+- **Telemetry:** the router exports `node` (`:9100`), `unbound` (`:9167`) and
+  `kea` (`:9547`) metrics; Prometheus on `mgmt` scrapes all three (the router
+  runs **no** Prometheus/Grafana/Loki by design). `blackbox` synthetic probes
+  and `unpoller` UniFi metrics round out `mgmt`'s own scrape set, and Loki
+  (`:3100`) stores structured logs forwarded by both boxes' OTel collectors.
+- **Internal PKI:** `step-ca` on `mgmt:8444` runs an ACME provisioner for
+  `home.arpa`; nginx and the observability UI get certs from it, and the root
+  is installed system-wide via `modules/internal-ca.nix` once bootstrapped.
 - **UniFi adoption:** same broadcast domain, so APs discover the controller
   on `mgmt` via UDP 10001. The router's DHCP doesn't hand out `.10` (it's
   above the `.50-.200` pool), so `mgmt`'s static IP never clashed.

@@ -37,6 +37,7 @@ wiped, reset, or be down for as long as the bench needs.
 | [planes.md](planes.md) | hardware inventory, switch port map, IP allocation, "why two planes" |
 | [`hosts/edge-router/README.md`](../hosts/edge-router/README.md) | N18 ports, boot menu (F11), partitioning, service ports |
 | [`hosts/mgmt/README.md`](../hosts/mgmt/README.md) | ThinkStation install, UniFi/Prometheus/Grafana notes |
+| [deco-to-nixos-cutover.md](runs/deco-to-nixos-cutover.md) | internal CA bootstrap, client trust, runtime secrets |
 | [`diagrams/network-architecture.svg`](diagrams/network-architecture.svg) | target topology (wiring + logical flows) |
 
 Address plan at a glance (authoritative table is in `planes.md`):
