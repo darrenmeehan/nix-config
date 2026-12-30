@@ -19,6 +19,10 @@ path = "~/code/nix-config"
 project = "pi-bolt"
 path = "~/code/Pi-Bolt"
 
+[[sources]]
+project = "friction-proxy"
+path = "~/code/friction-proxy"
+
 # Remotes work the same way; uncomment to aggregate a repo that is not checked
 # out locally.
 # [[sources]]
