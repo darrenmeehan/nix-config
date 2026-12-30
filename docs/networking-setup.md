@@ -62,6 +62,26 @@ On the bench, before you start:
   access to the Proxmox host.
 - **ISP access** to put the modem into bridge mode later (Stage 2).
 
+### Pre-flight: the QEMU integration test
+
+Before touching hardware, run the network integration check — it boots
+throwaway VMs (`router`, `mgmt`, `client`) on a virtual vlan and asserts the
+whole chain works: client DHCP lease in `.50-.200`, `mgmt.home.arpa` resolving
+via Unbound, the `node`/`unbound`/`kea` exporters reachable with real metrics,
+and a blackbox DNS probe returning `probe_success 1`.
+
+```sh
+nix build -L .#checks.x86_64-linux.network-integration     # needs KVM, ~30 s
+```
+
+It uses the same Kea/Unbound/exporter configs as the real hosts (only the
+interface name and firewall differ), so a green run means the design is sound
+before a single cable is moved. To check it only evaluates (no KVM needed):
+
+```sh
+nix eval .#checks.x86_64-linux.network-integration.drvPath
+```
+
 > **Never** cable `edge-router` P2 **and** P4 into the switch — both are members
 > of `br0`, and two bridged ports into the same segment is a layer-2 loop. P4
 > is the crash-cart port and stays unplugged.

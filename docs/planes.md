@@ -144,6 +144,10 @@ metrics into Prometheus. Bootstrap + trust steps:
   runs **no** Prometheus/Grafana/Loki by design). `blackbox` synthetic probes
   and `unpoller` UniFi metrics round out `mgmt`'s own scrape set, and Loki
   (`:3100`) stores structured logs forwarded by both boxes' OTel collectors.
+  Gotcha: the `unbound` exporter speaks **TLS** to Unbound's control socket
+  (`:8953`), so `remote-control` must stay on Unbound's TLS default — a
+  plaintext channel (`control-use-cert = no`) makes every scrape reset. See
+  [Runbook §6](runs/deco-to-nixos-cutover.md#6-telemetry-gotchas).
 - **Internal PKI:** `step-ca` on `mgmt:8444` runs an ACME provisioner for
   `home.arpa`; nginx and the observability UI get certs from it, and the root
   is installed system-wide via `modules/internal-ca.nix` once bootstrapped.
@@ -158,6 +162,10 @@ metrics into Prometheus. Bootstrap + trust steps:
 ```sh
 # build the router's USB installer ISO
 nix build .#edge-router-iso
+
+# QEMU integration test for the 192.168.99.0/24 design (needs KVM, ~30 s):
+# DHCP lease, home.arpa resolution, exporters + blackbox probe
+nix build -L .#checks.x86_64-linux.network-integration
 
 # dry-eval any host without applying anything (safe, read-only)
 nix eval .#nixosConfigurations.mgmt.config.networking.hostName

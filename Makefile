@@ -40,6 +40,10 @@ provision-vm: ## Provision a VM on PVE from a built VMA image (PROVISION_HOST=me
 media: ## Pull + switch the media VM (requires Tailscale/ssh)
 	ssh drn@media 'cd /opt/nix-config && git pull && sudo nixos-rebuild switch --flake /opt/nix-config#media'
 
+.PHONY: check-network
+check-network: ## QEMU integration test for the 192.168.99.0/24 design (needs KVM)
+	nix build -L .#checks.x86_64-linux.network-integration
+
 .PHONY: diagrams
 diagrams: ## Render docs/diagrams/*.d2 to .svg (d2 comes from the devShell)
 	nix develop -c ./scripts/render-diagrams.sh

@@ -134,6 +134,30 @@ Full commands live in `networking-setup.md`; this is the order:
    the Deco.
 7. Post-cutover: re-point `home/configs/ssh.nix` and any stale `192.168.68.x`.
 
+## 6. Telemetry gotchas
+
+- **Unbound exporter is TLS-always.** It talks Unbound's remote-control
+  protocol on `:8953` using the certs `unbound-pre-start` generates under
+  `/var/lib/unbound/` (`unbound_server.pem`, `unbound_control.pem/key`). Leave
+  `services.unbound.settings.remote-control` on its TLS default; if you set
+  `control-use-cert = no`, every scrape becomes a TLS handshake on a plaintext
+  socket and Unbound resets it (`Failed to scrape socket: connection reset by
+  peer`). Quick check: `curl -s localhost:9167/metrics | grep '^unbound_'` —
+  empty output plus `journalctl -u prometheus-unbound-exporter` saying
+  `Failed to scrape socket` means the two sides disagree on TLS.
+- **Exporter module defaults are real paths.** `services.prometheus.exporters.unbound`
+  defaults `ca`/`certificate`/`key` to the `/var/lib/unbound/...` certs — don't
+  null them, or the exporter falls back to its own `/etc/unbound/...` defaults
+  and crash-loops with `Unbound Exporter setup failed: open
+  /etc/unbound/unbound_server.pem`.
+- **Kea exporter needs `/run/kea`.** `kea-dhcp4-server` fails config load on
+  first boot unless `/run/kea` (750, owned by `kea`) exists — hence
+  `systemd.services.kea-dhcp4-server.serviceConfig.RuntimeDirectory = "kea"`. The
+  exporter reads `/run/kea/kea-dhcp4.socket`.
+- Prometheus scrape jobs (`edge-router-node`, `edge-router-unbound`,
+  `edge-router-kea`, `unpoller`, `blackbox-*`) and the alert rules live in
+  `hosts/mgmt/default.nix` + `hosts/mgmt/prometheus-rules.yml`.
+
 ## Values still needing bench discovery
 
 | Value | Where | How |

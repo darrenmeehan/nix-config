@@ -232,6 +232,8 @@ curl -s localhost:9100/metrics | head                # node_exporter up
 | 67/68 | UDP | LAN (trusted) | Kea DHCP server |
 | 53 | TCP+UDP | `192.168.99.1` (+ loopback) | Unbound recursive DNS |
 | 9100 | TCP | `192.168.99.1` | node_exporter (scraped by `mgmt`) |
+| 9167 | TCP | `192.168.99.1` | unbound_exporter (reads Unbound control on `:8953`, TLS) |
+| 9547 | TCP | `192.168.99.1` | kea_exporter (reads `/run/kea/kea-dhcp4.socket`) |
 | 22 | TCP | all | SSH (key-only) |
 
 WAN policy: unsolicited inbound is **dropped**; the firewall trusts the LAN
