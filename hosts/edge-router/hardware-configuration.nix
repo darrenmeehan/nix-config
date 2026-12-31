@@ -20,15 +20,17 @@
     fsType = "ext4";
   };
 
-  # No explicit /boot — `nixos-install` handles the boot partition on a
-  # fresh sda clash-free automatically for a plain single-disk layout.
+  # The install procedure creates a GPT disk with a FAT32 ESP mounted at /boot
+  # (docs/networking-setup.md step 4), so the loader is systemd-boot. GRUB with
+  # `device = "/dev/sda"` installs an MBR bootloader the ESP layout never boots.
+  fileSystems."/boot" = {
+    device = "/dev/disk/by-label/boot";
+    fsType = "vfat";
+    options = [ "fmask=0077" "dmask=0077" ];
+  };
 
-  # Placeholder bootloader so `nix build`/`flake check` work before the real
-  # hardware config is generated. Regenerate on the box (`nixos-generate-config
-  # --root /mnt`) and this gets replaced with the correct GRUB/EFI settings.
-  # mkDefault so it doesn't fight the `minimal.nix` profile default.
-  boot.loader.grub.enable = lib.mkDefault true;
-  boot.loader.grub.device = lib.mkDefault "/dev/sda";       # adjust to real SSD
+  boot.loader.systemd-boot.enable = lib.mkDefault true;
+  boot.loader.efi.canTouchEfiVariables = lib.mkDefault true;
 
   swapDevices = [ ];
 

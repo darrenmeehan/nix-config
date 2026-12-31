@@ -16,13 +16,18 @@
     fsType = "ext4";
   };
 
+  # GPT + ESP mounted at /boot (same layout the install procedure creates), so
+  # the loader is systemd-boot, not GRUB on an MBR.
+  fileSystems."/boot" = {
+    device = "/dev/disk/by-label/boot";
+    fsType = "vfat";
+    options = [ "fmask=0077" "dmask=0077" ];
+  };
+
   swapDevices = [ ];
 
-  # Placeholder bootloader so `nix build`/`flake check` work before the real
-  # hardware config is generated on the ThinkStation. mkDefault so it doesn't
-  # fight the `minimal.nix` profile default.
-  boot.loader.grub.enable = lib.mkDefault true;
-  boot.loader.grub.device = lib.mkDefault "/dev/sda";
+  boot.loader.systemd-boot.enable = lib.mkDefault true;
+  boot.loader.efi.canTouchEfiVariables = lib.mkDefault true;
 
   # DHCP placeholder so the NIC is up during guided install; the real static
   # IP is forced in default.nix.
