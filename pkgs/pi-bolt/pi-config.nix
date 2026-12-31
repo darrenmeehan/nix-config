@@ -71,6 +71,19 @@ rec {
     "npm:opensec-pi-subagents"
   ];
 
+  # Files under ~/.pi/agent that are neither settings.json nor guardrails.json.
+  # Declared here so the laptop and dev-1 get the same copy; consumers merge
+  # this into `home.file`.
+  #
+  # watch-policy.ts is NOT under extensions/: pi auto-loads every file there,
+  # and the hook defaults to `read-only` when a prompt carries no `[mode: …]`
+  # marker — installed globally it would contain human sessions too, blocking
+  # every write/edit/bash. Only the fenix-voice bridge loads it, explicitly:
+  # `pi-bolt --mode rpc -e ~/.pi/agent/watch-policy.ts`.
+  homeFiles = {
+    ".pi/agent/watch-policy.ts".source = ../../home/configs/pi-extensions/watch-policy.ts;
+  };
+
   # ~/.pi/agent/settings.json. A store file is read-only, so neither pi nor
   # pi-bolt can save settings changes from inside a session (`/model` and the
   # like show the change but do not keep it): edit this and switch.

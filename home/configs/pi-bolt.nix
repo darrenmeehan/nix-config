@@ -23,22 +23,26 @@ in
 
   # Shared settings. `force` matters: they are regular files on this machine
   # already, so a plain symlink would refuse to replace them.
-  home.file.".pi/agent/settings.json" = {
-    source = (pkgs.formats.json { }).generate "settings.json" piConfig.settings;
-    force = true;
-  };
+  # `piConfig.homeFiles` adds the hook files shared with dev-1 (the fenix-voice
+  # watch-policy — deliberately outside extensions/, see pkgs/pi-bolt/pi-config.nix).
+  home.file = piConfig.homeFiles // {
+    ".pi/agent/settings.json" = {
+      source = (pkgs.formats.json { }).generate "settings.json" piConfig.settings;
+      force = true;
+    };
 
-  # The global instructions every session loads. Versioned here because it is
-  # policy the agent follows, not scratch config: an edit goes through this
-  # repo and a switch. The source is a store file, so it is read-only in place.
-  home.file.".pi/agent/AGENTS.md" = {
-    source = ./pi-agent-AGENTS.md;
-    force = true;
-  };
+    # The global instructions every session loads. Versioned here because it is
+    # policy the agent follows, not scratch config: an edit goes through this
+    # repo and a switch. The source is a store file, so it is read-only in place.
+    ".pi/agent/AGENTS.md" = {
+      source = ./pi-agent-AGENTS.md;
+      force = true;
+    };
 
-  # Guardrails' global config.
-  home.file.".pi/agent/extensions/guardrails.json" = {
-    source = (pkgs.formats.json { }).generate "guardrails.json" piConfig.guardrails;
-    force = true;
+    # Guardrails' global config.
+    ".pi/agent/extensions/guardrails.json" = {
+      source = (pkgs.formats.json { }).generate "guardrails.json" piConfig.guardrails;
+      force = true;
+    };
   };
 }

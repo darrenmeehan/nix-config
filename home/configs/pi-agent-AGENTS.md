@@ -37,6 +37,33 @@ cannot express.
   the permission gate blocks instead of asking there, and there is no one to
   confirm.
 
+## Pi's own config (`~/.pi/agent/`) — declared in nix-config
+
+Everything under `~/.pi/agent/` that carries policy is a `home.file` entry
+built from `~/code/nix-config`: `settings.json`, `AGENTS.md`,
+`extensions/guardrails.json`, and hook files from
+`home/configs/pi-extensions/` (wired through `piConfig.homeFiles` in
+`pkgs/pi-bolt/pi-config.nix`, consumed by `home/configs/pi-bolt.nix` and
+`hosts/dev-1/pi.nix`). Never write these in place.
+
+- Never `cp`/`scp`/`echo >` a file into `~/.pi/agent/`, and never `pi install`
+  a package there. A plain file is drift: the next switch cannot reconcile it
+  without `force = true`. If a session (or a tool) drops one, that is a bug —
+  fix the source in nix-config and switch.
+- To add or change a hook: source under `home/configs/pi-extensions/`, wire it
+  in `piConfig.homeFiles` or a `home.file` entry, commit to `main` in
+  nix-config, then `home-switch` (dev-1: deploy from the flake).
+- `~/.pi/agent/extensions/` is auto-loaded by every session (pi and pi-bolt, all
+  repos). Anything restrictive by default — e.g. a hook whose absent-marker mode
+  blocks writes (fenix-voice's `watch-policy.ts`) — belongs outside that
+  directory and is passed with `-e` by whatever needs it, not installed
+  globally.
+- `~/.pi/agent/npm/` is pi's own (not managed); the SDK peer link for
+  extensions that import `@earendil-works/pi-coding-agent` is recreated by the
+  switch (`home/configs/pi-sdk-peer.nix`) if `pi update --extensions` drops it.
+- A change only takes effect after a switch; the live files are store links,
+  read-only in place.
+
 ## Delegation
 
 - `pi-worker` (and `pi-worker-search` / `-fetch` / `-docs`): read-only child,
