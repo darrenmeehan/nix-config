@@ -10,6 +10,7 @@
 
   system.stateVersion = "26.05";
   networking.hostName = "app-node";
+  nix.settings.experimental-features = [ "nix-command" "flakes" ];
   # DHCP on all interfaces (incl. the virtio NIC) — matches hosts/media,
   # hosts/dev-1. Without this the fresh VM boots with no IP.
   networking.networkmanager.enable = true;

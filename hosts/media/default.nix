@@ -20,6 +20,7 @@
   # ── Identity ─────────────────────────────────────────────────────────────
   system.stateVersion = "26.11";
   networking.hostName = "media";
+  nix.settings.experimental-features = [ "nix-command" "flakes" ];
   time.timeZone = "Europe/Dublin";
 
   # ── Network ───────────────────────────────────────────────────────────────

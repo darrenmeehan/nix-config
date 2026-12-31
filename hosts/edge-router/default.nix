@@ -107,6 +107,7 @@ in
   # ── Identity ─────────────────────────────────────────────────────────────
   system.stateVersion = "26.05";
   networking.hostName = "edge-router";
+  nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
   # ── Network state ─────────────────────────────────────────────────────────
   # Scripted networking (NetworkManager deliberately *not* enabled — a router
