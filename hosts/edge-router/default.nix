@@ -274,7 +274,7 @@ in
         { _TRANSPORT = "kernel"; }
       ];
       extensions.file_storage = {
-        directory = "/var/lib/otelcol";
+        directory = "/var/lib/opentelemetry-collector";
         create_directory = true;
       };
       processors.resourcedetection = {
