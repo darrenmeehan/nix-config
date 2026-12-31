@@ -305,7 +305,10 @@ in
     validateConfigFile = true;
     settings = {
       receivers.journald.units = [ "step-ca" "unifi" "nginx" ];
-      extensions.file_storage.directory = "/var/lib/otelcol";
+      extensions.file_storage = {
+        directory = "/var/lib/otelcol";
+        create_directory = true;
+      };
       processors.resourcedetection = {
         detectors = [ "system" ];
         system.hostname_sources = [ "os" ];

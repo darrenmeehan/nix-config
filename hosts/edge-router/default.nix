@@ -266,12 +266,16 @@ in
     package = pkgs.opentelemetry-collector-contrib;
     validateConfigFile = true;
     settings = {
+      # each match is a journald field map, not a string (MatchConfig)
       receivers.journald.matches = [
-        "_SYSTEMD_UNIT=kea-dhcp4-server.service"
-        "_SYSTEMD_UNIT=unbound.service"
-        "_TRANSPORT=kernel"
+        { _SYSTEMD_UNIT = "kea-dhcp4-server.service"; }
+        { _SYSTEMD_UNIT = "unbound.service"; }
+        { _TRANSPORT = "kernel"; }
       ];
-      extensions.file_storage.directory = "/var/lib/otelcol";
+      extensions.file_storage = {
+        directory = "/var/lib/otelcol";
+        create_directory = true;
+      };
       processors.resourcedetection = {
         detectors = [ "system" ];
         system.hostname_sources = [ "os" ];
