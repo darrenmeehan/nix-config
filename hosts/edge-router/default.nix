@@ -329,5 +329,6 @@ in
     mtr
     bind # provides `dig`, `host`
     ripgrep
+    git
   ];
 }
