@@ -150,6 +150,10 @@ in
   # control-socket config load fails on first boot (the exporter's own
   # RuntimeDirectory only gets created after Kea has already tried).
   systemd.services.kea-dhcp4-server.serviceConfig.RuntimeDirectory = "kea";
+  # The exporter also declares RuntimeDirectory=kea, without a mode — it recreates
+  # /run/kea as 0755 and Kea then refuses the control socket ("more relaxed
+  # permissions than 750").
+  systemd.services.prometheus-kea-exporter.serviceConfig.RuntimeDirectoryMode = "0750";
   services.kea.dhcp4 = {
     enable = true;
     settings = {
@@ -180,6 +184,8 @@ in
       loggers = [
         {
           name = "kea-dhcp4";
+          # Kea 3.2 rejects a logger with no severity ("illegal severity: 0").
+          severity = "INFO";
           output_options = [{ output = "stdout"; }];
         }
       ];
